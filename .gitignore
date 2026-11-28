@@ -3,5 +3,6 @@ __pycache__/
 # texto integral de livros (direitos autorais): fica só no disco
 saida_livros/
 testes/referencia/
+exemplos_pdfs/
 # saídas regeneráveis
 testes/saida/

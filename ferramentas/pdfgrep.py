@@ -6,7 +6,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 sys.stdout.reconfigure(encoding="utf-8")
-V = Path(r"C:\Users\paulo\OneDrive\MyKB\Deadlands")
+V = Path(__file__).resolve().parent.parent / "exemplos_pdfs"
 PDFS = {"sw": "Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf",
         "lr": "Deadlands - Livro de Regras (SWADE) (+).pdf",
         "comp": "Deadlands - Compêndio (SWADE) (+).pdf"}

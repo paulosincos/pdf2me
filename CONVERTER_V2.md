@@ -526,7 +526,7 @@ Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), r
 
 ## 5. Livros de teste
 
-PDFs na pasta do vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands`).
+PDFs em `exemplos_pdfs/` (fora do git).
 
 | Livro | Offset | Marcadores | Trechos usados (PDF) | O que cobre |
 |---|---|---|---|---|
@@ -540,9 +540,7 @@ PDFs na pasta do vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands`).
 Referências antigas: os `.md` gerados pelo `converter.py` original estão em
 `testes/referencia/` (os quatro usados na regressão) e na raiz deste projeto
 (outros livros, ex.: `Deadlands - Hell on the High Plains.md`, offset 2); servem
-para comparar antes × depois. As versões **corrigidas à mão** dos três
-primeiros livros estão no vault, em `...\Deadlands\Livros\`, e mostram o
-resultado desejado de títulos e tabelas.
+para comparar antes × depois.
 
 ## 6. Como testar depois de uma mudança
 
@@ -555,7 +553,7 @@ resultado desejado de títulos e tabelas.
    ```
 
    Roda `--so-pos` sobre `testes/referencia/*.original.md` (saídas da
-   conversão **original**, antes das correções manuais feitas no vault) e
+   conversão **original**, antes de qualquer correção manual) e
    compara as contagens do relatório. Valores esperados na versão atual:
 
    | Referência | Alterações | `[REVISAR]` |
@@ -634,5 +632,5 @@ direitos autorais): não publicar.
   páginas mas em alturas variadas (é conteúdo).
 - **Marca d'água nunca repetida no relatório**: traz dados pessoais.
 - **Tabelas desalinhadas só avisadas**: corrigir exigiria inventar valores.
-- Pasta de imagens `<nome>_files` (padrão das notas do vault), uma por arquivo
+- Pasta de imagens `<nome>_files` (padrão do Obsidian para notas com anexos), uma por arquivo
   de saída (antes, trechos diferentes sobrescreviam as imagens uns dos outros).

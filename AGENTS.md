@@ -7,11 +7,14 @@ script funciona) e `PENDENCIAS.md` (o que falta fazer).
 
 ## O que é este projeto
 
-Conversão de livros de RPG em PDF para Markdown, para uso num vault do
-Obsidian (`C:\Users\paulo\OneDrive\MyKB\Deadlands`, cenário Deadlands / SWADE,
-em pt-BR). As notas do vault são consultadas como fonte de regras, então a
-**fidelidade ao livro** importa mais que a aparência: nunca inventar texto,
-valores ou títulos.
+Conversão de livros de RPG em PDF para Markdown. O Markdown gerado é lido no
+**Obsidian** (por isso callouts `> [!note]`, pasta de imagens `<nome>_files`,
+marcador `` `📄 Pág. X` ``). Os livros são consultados como fonte de regras,
+então a **fidelidade ao livro** importa mais que a aparência: nunca inventar
+texto, valores ou títulos.
+
+O projeto se limita à conversão: o vault do Obsidian onde os Markdowns são
+usados está fora do escopo.
 
 Arquivos:
 
@@ -29,8 +32,8 @@ Arquivos:
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido (hierarquia de títulos, capitalização, links de página, revisão). Complementam o script; não são usados por ele |
 | `*.md` / `*_imagens/` na raiz | Saídas antigas do `converter.py`; servem de comparação antes × depois |
 
-Os PDFs de teste ficam no vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands\*.pdf`),
-não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
+Os PDFs de teste ficam em `exemplos_pdfs/` (fora do git: direitos autorais).
+Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 
 ## Estado atual (última sessão: 2026-11-28)
 
@@ -38,13 +41,11 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
   (Deadlands/Savage Worlds, Tormenta 20, Numenera) e com conversões completas
   de Compêndio, Livro de Regras e Savage Worlds em `saida_livros/`. Recursos e
   regras: `CONVERTER_V2.md` §4.
-- `ferramentas/` tem os utilitários usados para conferir as notas de `Regras/`
-  do vault contra os livros: `conferir_notas.py` (alinha nota × seção do livro,
-  lista sobra/falta/campos/página), `ver.py` (nota e seção lado a lado; lê
-  `saida_livros/conferencia/conferencia.json`), `pdfgrep.py` (busca no texto do
-  PDF; cache `saida_livros/_texto_*.txt`) e `rodar_livros.sh` (reconverte os 3
-  livros em sequência).
-- **Fora do git** (`.gitignore`): `saida_livros/` e `testes/referencia/` (texto
+- `ferramentas/`: `pdfgrep.py` (busca no texto do PDF; cache
+  `saida_livros/_texto_*.txt`) e `rodar_livros.sh` (reconverte os 3 livros em
+  sequência). `conferir_notas.py` e `ver.py` foram usados para conferir notas
+  do vault contra os livros; dependem do vault e estão fora do escopo atual.
+- **Fora do git** (`.gitignore`): `exemplos_pdfs/`, `saida_livros/` e `testes/referencia/` (texto
   integral de livros, direitos autorais: nunca publicar), `testes/saida/`
   (regenerada pela regressão) e `__pycache__/`. Commit só quando o usuário pedir.
 - Regressão rápida passando com: Savage Worlds 964/85, Livro de Regras 586/70,
@@ -68,9 +69,17 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 
 ## Ambiente e armadilhas conhecidas
 
-- Windows 11. Python da venv: `C:\dev\py312env\venv\Scripts\python.exe`
+- Windows 11. Python da venv: `C:\dev\pdf2md\venv\Scripts\python.exe`
   (Python 3.12, docling 2.150.1, pypdf). O Python do sistema **não** tem
   docling nem pypdf.
+- A venv foi criada quando o projeto ficava em `C:\dev\py312env`. O
+  `python.exe` dela funciona, mas os atalhos `.exe` (`pip.exe`, `docling.exe`) e
+  o `activate.bat` ainda apontam para o caminho antigo: use sempre
+  `.\venv\Scripts\python.exe -m pip ...` (ou recrie a venv).
+- Agente num shell Linux (sem acesso ao Python do Windows): a regressão
+  `--so-pos` roda com o `python3` local, que só precisa de pypdf, numpy e Pillow:
+  `python3 -c "import sys; sys.path.insert(0,'testes'); import regressao as r; r.PYTHON=sys.executable; r.main()"`.
+  A conversão real (Docling + Ollama em `localhost`) só roda no Windows.
 - **Ollama** em `http://localhost:11434`, paralelismo 1. Modelos instalados
   (2026-11-28): `gemma:gen` (o usado), `gemma:256`, `gemma4:12b`, `qwen:gen`,
   `qwen3.5:9b`, `bonsai:dev`, `bonsai-2:27b`. Rodar conversões **uma de cada
@@ -84,11 +93,8 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 - `rm -rf "$VAR"/*` é bloqueado pela proteção do agente; use pastas de saída
   novas para cada teste em vez de apagar.
 - `py_compile` cria `__pycache__` na raiz do projeto; apague depois
-  (`rm -rf /c/dev/py312env/__pycache__`).
-- Saídas de teste: use a pasta temporária do agente, nunca o vault nem a raiz
-  deste projeto.
-- Nunca altere as notas do vault (os livros já corrigidos estão em
-  `...\Deadlands\Livros\`) sem pedido explícito.
+  (`rm -rf __pycache__`).
+- Saídas de teste: use a pasta temporária do agente, nunca a raiz deste projeto.
 
 ## Por onde continuar
 

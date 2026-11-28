@@ -22,12 +22,12 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-VAULT = Path(r"C:\Users\paulo\OneDrive\MyKB\Deadlands")
+PDFS = RAIZ / "exemplos_pdfs"
 REF = RAIZ / "testes" / "referencia"
 SAIDA = RAIZ / "testes" / "saida"
 PYTHON = RAIZ / "venv" / "Scripts" / "python.exe"
 
-# (markdown de referência, PDF no vault, offset) -> (alterações, [REVISAR]) esperados
+# (markdown de referência, PDF em exemplos_pdfs/, offset) -> (alterações, [REVISAR]) esperados
 CASOS = [
     ("Savage Worlds - Edição Aventura.original.md",
      "Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 2),
@@ -49,7 +49,7 @@ def main():
     for nome_md, nome_pdf, offset in CASOS:
         entrada = SAIDA / nome_md
         shutil.copyfile(REF / nome_md, entrada)
-        pdf = VAULT / nome_pdf
+        pdf = PDFS / nome_pdf
         if not pdf.is_file():
             print(f"PULADO  {nome_md}: PDF não encontrado em {pdf}")
             continue

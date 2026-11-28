@@ -18,10 +18,10 @@ import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-VAULT = Path(r"C:\Users\paulo\OneDrive\MyKB\Deadlands")
+PDFS = RAIZ / "exemplos_pdfs"
 PYTHON = RAIZ / "venv" / "Scripts" / "python.exe"
 
-TRECHOS = [  # (PDF no vault, offset, páginas do PDF, o que observar)
+TRECHOS = [  # (PDF em exemplos_pdfs/, offset, páginas do PDF, o que observar)
     ("Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 2, "21-24",
      "tabelas de habilidades raciais: Construto = 8, Volumoso = -2"),
     ("Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 2, "36-41",
@@ -52,7 +52,7 @@ def main():
         if filtro and filtro not in pdf.lower():
             continue
         print(f"===== {pdf}  PDF {paginas}\n      esperado: {esperar}", flush=True)
-        r = subprocess.run([str(PYTHON), str(RAIZ / "converter_v2.py"), str(VAULT / pdf), str(saida),
+        r = subprocess.run([str(PYTHON), str(RAIZ / "converter_v2.py"), str(PDFS / pdf), str(saida),
                             str(offset), f"--paginas={paginas}"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         linhas = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith(RESUMO) or "Traceback" in l]
