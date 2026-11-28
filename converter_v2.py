@@ -943,6 +943,43 @@ def unir_paragrafos(md, rel, texto_pdf=None):
     return "\n\n".join(saida)
 
 
+RE_ITEM = re.compile(r"^(\s*(?:> )?)[-*]\s+(.*)$")
+MIN_CARACTERES_ITEM = 15   # "- Tamanho 2: Gado pesa mais de meia" (35); "- 2" de tabela desmontada fica de fora
+
+
+def unir_itens_partidos(md, rel, texto_pdf=None):
+    """Junta o item de lista terminado sem pontuação ("- Armadura +4: A barata tem uma")
+    com o item SEGUINTE começado em minúscula ("- concha dura."), que é a continuação
+    partida pelo Docling. Item seguinte em maiúscula não é unido: "…ou" + "Escolher uma
+    Vantagem" são opções diferentes. Mesma trava do PDF de unir_paragrafos."""
+    linhas = md.split("\n")
+    saida, juntas, recusadas = [], [], []
+    for linha in linhas:
+        ant = saida[-1] if saida else ""
+        m_a, m_b = RE_ITEM.match(ant), RE_ITEM.match(linha)
+        if (m_a and m_b and m_a.group(1) == m_b.group(1)
+                and len(m_a.group(2)) >= MIN_CARACTERES_ITEM
+                and RE_FIM_ABERTO.search(m_a.group(2).rstrip())
+                and RE_INICIO_MINUSCULO.match(m_b.group(2))
+                and not RE_MARCA_QUADRO.search(ant + linha)):
+            fim, inicio = m_a.group(2).rstrip(), m_b.group(2).strip()
+            if texto_pdf is not None and not _vizinhos_no_pdf(texto_pdf, fim, inicio):
+                recusadas.append(f"  …{fim[-45:]} ⟂ {inicio[:45]}…")
+            else:
+                saida[-1] = ant.rstrip() + " " + inicio
+                juntas.append(f"  …{fim[-45:]} ⟂ {inicio[:45]}…")
+                continue
+        saida.append(linha)
+    if juntas:
+        rel.append(f"[REVISAR] {len(juntas)} itens de lista partidos foram unidos ao item anterior:")
+        rel.extend(juntas)
+    if recusadas:
+        rel.append(f"[REVISAR] {len(recusadas)} possíveis itens de lista partidos NÃO foram unidos "
+                   "(no PDF as partes não estão em sequência):")
+        rel.extend(recusadas)
+    return "\n".join(saida)
+
+
 # ---------------------------------------------------------------------------
 # Pós-processamento completo
 # ---------------------------------------------------------------------------
@@ -977,7 +1014,9 @@ def pos_processar(md, caminho_pdf, offset, sem_marcadores=False, manter_repetido
     md = linhas_de_secao_em_tabelas(md, rel)
     md = juntar_hifenizacao(md)
     md = re.sub(r"\n{3,}", "\n\n", md)
-    md = unir_paragrafos(md, rel, _texto_compacto_pdf(reader))
+    texto_pdf = _texto_compacto_pdf(reader)
+    md = unir_itens_partidos(md, rel, texto_pdf)
+    md = unir_paragrafos(md, rel, texto_pdf)
     return md, rel
 
 
@@ -1380,7 +1419,11 @@ def detectar_faixas(imagens, doc, caminho_pdf=None):
             if (len(texto) <= MAX_CARACTERES_FAIXA and len(reais) <= 3
                     and sum(c.isalpha() for c in texto) >= 3
                     and not texto[0].islower() and not re.search(r"[.,;:!?\"”]$", texto)
-                    and compacto(texto) not in exportados.get(pagina, set())):
+                    and compacto(texto) not in exportados.get(pagina, set())
+                    # caixa da figura pegou só a 1ª linha de um título já exportado
+                    # (Livro de Regras PDF 19: "ARQUÉTIPOS DO" de "…DO VELHO OESTE")
+                    and not any(e.startswith(compacto(texto)) and len(e) <= 2 * MAX_CARACTERES_FAIXA
+                                for e in exportados.get(pagina, ()))):
                 mk = next((m for m in marcadores if m["pagina_pdf"] in (pagina, pagina + 1)
                            and parecido(texto, m["titulo"])), None)
                 nivel = mk["nivel"] if mk else (1 if _area_relativa(picture, doc) >= AREA_FAIXA_CAPITULO else 2)

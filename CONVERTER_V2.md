@@ -504,6 +504,26 @@ Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), r
   EFEITO" + "## MORGANA" → `> [!note] O EFEITO MORGANA`) quando as duas partes
   estão em maiúsculas e têm até 40 caracteres.
 
+### 4.21 Itens de lista partidos (`unir_itens_partidos`)
+
+- O Docling às vezes parte um item de lista em dois "- " ("- Armadura +4: A
+  barata tem uma" + "- concha dura.").
+- Une ao anterior o item que começa em **minúscula**, quando o anterior tem
+  15+ caracteres (`MIN_CARACTERES_ITEM`) e termina em letra, dígito ou vírgula,
+  com o mesmo prefixo (`- ` ou `> - `) e fora de marca de quadro.
+- Item seguinte em maiúscula **não** é unido: "Aumentar um Atributo…, ou" +
+  "Escolher uma Vantagem" são opções diferentes (medido nas saídas completas).
+  Casos como "- Destemido: Imune a Medo e" + "- Intimidar." ficam partidos.
+- Mesma trava do PDF de §4.18; uniões e recusas vão para o relatório. Roda antes
+  de `unir_paragrafos`.
+- Medido na regressão: 56 uniões, nenhuma errada; 2 recusadas.
+
+### 4.22 Título sobre imagem pela metade
+
+- Se a caixa da figura cobre só a 1ª linha de um título que o Docling já exportou
+  na página ("ARQUÉTIPOS DO" de "ARQUÉTIPOS DO VELHO OESTE", Livro de Regras
+  PDF 19), o pedaço não vira título (`detectar_faixas`).
+
 ## 5. Livros de teste
 
 PDFs na pasta do vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands`).
@@ -540,10 +560,10 @@ resultado desejado de títulos e tabelas.
 
    | Referência | Alterações | `[REVISAR]` |
    |---|---|---|
-   | Savage Worlds | 957 | 83 |
-   | Livro de Regras | 552 | 68 |
-   | Compêndio | 260 | 17 |
-   | Hell on the High Plains | 536 | 53 |
+   | Savage Worlds | 964 | 85 |
+   | Livro de Regras | 586 | 70 |
+   | Compêndio | 267 | 18 |
+   | Hell on the High Plains | 552 | 54 |
 
    (Hell on the High Plains passou de 463/51 para 464/52 com a remoção de
    cabeçalhos corridos, §4.10; em 2026-11-28 todas subiram com §4.16–4.19:

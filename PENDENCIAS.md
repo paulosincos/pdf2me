@@ -31,8 +31,8 @@ PDF → casos ambíguos pelo modelo → demais.
 | Reconstruir tabelas sem grade pelas coordenadas | melhoria | **pendente**: ver seção abaixo |
 | Ordem de leitura do texto em volta de figuras | melhoria | **pendente**: ver seção abaixo |
 | Uniões de parágrafo recusadas pela trava do PDF (SWADE) | melhoria | **pendente**: ver seção abaixo |
-| Itens de lista partidos em dois "- " | melhoria | **pendente**: ver seção abaixo |
-| Título "ARQUÉTIPOS DO" truncado (Livro de Regras PDF 19) | investigar | **pendente** |
+| Itens de lista partidos em dois "- " | melhoria | **feito** 2026-11-28 (§4.21), só continuação em minúscula; ver seção abaixo |
+| Título "ARQUÉTIPOS DO" truncado (Livro de Regras PDF 19) | correção | **feito** 2026-11-28 (§4.22); validar na próxima reconversão |
 
 ## Offset automático (`--offset=auto`)
 
@@ -254,11 +254,17 @@ Regras; "- Destemido: Imune a Medo e" + "- Intimidar."). Ideia: juntar o item qu
 termina sem pontuação com o seguinte, se este começa com minúscula ou não tem o
 padrão "Nome: descrição". Usar a mesma trava do PDF da §4.18.
 
+**Feito (2026-11-28)** só para continuação em minúscula (CONVERTER_V2 §4.21).
+Falta: continuação em maiúscula ("- Destemido: Imune a Medo e" + "- Intimidar.",
+23 casos no Livro de Regras). Não unir só por "sem Nome:": "…ou" + "Escolher uma
+Vantagem" são opções. Ideia: exigir que o 1º item tenha o padrão "Nome:" e o 2º
+seja curto, sem ":" e terminado em ponto; medir os falsos positivos antes.
+
 ## Título "ARQUÉTIPOS DO" truncado
 
-O título sobre imagem da pág. PDF 19 do Livro de Regras saiu como
-"## ARQUÉTIPOS DO". O resto ("OESTE ESTRANHO") provavelmente foi descartado
-por `detectar_faixas` como cabeçalho corrido ("DEADLANDS: O OESTE ESTRANHO"
-está na aba lateral). Investigar as linhas da caixa da figura e excluir só as
-linhas de texto girado, não as horizontais.
+**Feito (2026-11-28)**, CONVERTER_V2 §4.22. A causa não era a aba lateral: a caixa
+da figura cobria só a 1ª linha do título ("ARQUÉTIPOS DO", y=557; "VELHO OESTE"
+em y=541, fora). Como o título inteiro já tinha sido exportado pelo Docling, o
+pedaço agora é ignorado. Só será visível numa reconversão (o caminho do Docling
+não passa pela regressão `--so-pos`).
 

@@ -49,8 +49,8 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 - **Fora do git** (`.gitignore`): `saida_livros/` e `testes/referencia/` (texto
   integral de livros, direitos autorais: nunca publicar), `testes/saida/`
   (regenerada pela regressão) e `__pycache__/`. Commit só quando o usuário pedir.
-- Regressão rápida passando com: Savage Worlds 957/83, Livro de Regras 552/68,
-  Compêndio 260/17, Hell on the High Plains 536/53 (alterações/`[REVISAR]`).
+- Regressão rápida passando com: Savage Worlds 964/85, Livro de Regras 586/70,
+  Compêndio 267/18, Hell on the High Plains 552/54 (alterações/`[REVISAR]`).
 - O `pdf2md.bat` já chama o `converter_v2.py`.
 - Em 2026-11-28 também: títulos sobre imagem, recuperação do texto do PDF engolido
   por figuras, `--imagens=auto|ocr|modelo` (OCR com rapidocr + onnxruntime no venv)

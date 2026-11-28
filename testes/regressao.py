@@ -36,10 +36,10 @@ CASOS = [
     ("Deadlands - Hell on the High Plains.original.md", "Deadlands - Hell on the High Plains.pdf", 2),
 ]
 ESPERADO = {
-    "Savage Worlds - Edição Aventura.original.md": (957, 83),
-    "Deadlands - Livro de Regras.original.md": (552, 68),
-    "Deadlands - Compêndio.original.md": (260, 17),
-    "Deadlands - Hell on the High Plains.original.md": (536, 53),
+    "Savage Worlds - Edição Aventura.original.md": (964, 85),
+    "Deadlands - Livro de Regras.original.md": (586, 70),
+    "Deadlands - Compêndio.original.md": (267, 18),
+    "Deadlands - Hell on the High Plains.original.md": (552, 54),
 }
 
 
