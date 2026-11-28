@@ -611,9 +611,6 @@ direitos autorais): não publicar.
   DOIS" no Tormenta 20, ~12% das páginas cada) não atingem o limite de 35% e
   ficam no texto; idem nomes de capítulo repetidos no cabeçalho.
 - `--so-pos` não detecta quadros, não trata imagens e não move quadros.
-- Uma conversão do Numenera (PDF 22–30) falhou uma vez sem mensagem e não se
-  repetiu; agora há novas tentativas no Ollama (§4.13); se acontecer de novo,
-  rodar sem filtrar a saída do console.
 - Anotações do PDF (comentários de errata, ex.: "* Errata: Novato" no Compêndio)
   podem entrar no texto como parágrafos.
 

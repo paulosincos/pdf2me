@@ -17,7 +17,7 @@ Arquivos:
 
 | Arquivo | Papel |
 |---|---|
-| `converter.py` | Script original (Docling + Ollama). Mantido como referência; não é mais evoluído. A alteração não commitada nele (nome do modelo `gemma-geral` → `gemma-general`) é do usuário. O modelo hoje se chama `gemma:gen` |
+| `converter.py` | Script original (Docling + Ollama). Mantido como referência; não é mais evoluído |
 | `converter_v2.py` | Script atual. Toda a evolução acontece aqui |
 | `CONVERTER_V2.md` | Guia de manutenção: fluxo, regras, limites (com os valores medidos), livros de teste, como testar, limitações |
 | `PENDENCIAS.md` | Ideias combinadas e problemas conhecidos, para implementar depois |
@@ -34,12 +34,10 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 
 ## Estado atual (última sessão: 2026-11-28)
 
-- `converter_v2.py` implementado e testado em trechos de 6 livros de 3
-  editoras (Deadlands/Savage Worlds, Tormenta 20, Numenera). Em 2026-11-28
-  ganhou offset automático, modo perfil, remoção de marca d'água/cabeçalho
-  corrido, deslocamento de quadros pelo modelo, novas tentativas no Ollama e
-  `--config`; e foram feitas as primeiras conversões completas (Compêndio,
-  Livro de Regras, Savage Worlds) em `saida_livros/`.
+- `converter_v2.py` testado em trechos de 6 livros de 3 editoras
+  (Deadlands/Savage Worlds, Tormenta 20, Numenera) e com conversões completas
+  de Compêndio, Livro de Regras e Savage Worlds em `saida_livros/`. Recursos e
+  regras: `CONVERTER_V2.md` §4.
 - `ferramentas/` tem os utilitários usados para conferir as notas de `Regras/`
   do vault contra os livros: `conferir_notas.py` (alinha nota × seção do livro,
   lista sobra/falta/campos/página), `ver.py` (nota e seção lado a lado; lê
@@ -51,10 +49,8 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
   (regenerada pela regressão) e `__pycache__/`. Commit só quando o usuário pedir.
 - Regressão rápida passando com: Savage Worlds 964/85, Livro de Regras 586/70,
   Compêndio 267/18, Hell on the High Plains 552/54 (alterações/`[REVISAR]`).
-- O `pdf2md.bat` já chama o `converter_v2.py`.
-- Em 2026-11-28 também: títulos sobre imagem, recuperação do texto do PDF engolido
-  por figuras, `--imagens=auto|ocr|modelo` (OCR com rapidocr + onnxruntime no venv)
-  e plano de tradução em `PLANO_TRADUCAO.md`.
+- OCR das figuras usa rapidocr + onnxruntime (instalados no venv).
+- Próximo item sugerido: o nº 1 de `PENDENCIAS.md`.
 
 ## Como o usuário prefere trabalhar
 
@@ -100,4 +96,5 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 2. Rodar `.\venv\Scripts\python.exe testes\regressao.py` para confirmar que
    tudo compila e que as contagens batem antes de mudar qualquer coisa.
 3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher (ordem
-   sugerida no topo daquele arquivo).
+   sugerida na tabela do topo daquele arquivo). Item concluído sai de
+   `PENDENCIAS.md` e vira seção em `CONVERTER_V2.md` §4.
