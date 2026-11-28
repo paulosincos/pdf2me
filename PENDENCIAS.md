@@ -27,6 +27,12 @@ PDF → casos ambíguos pelo modelo → demais.
 | Títulos sobre imagem e texto engolido por figura | correção | **feito** 2026-11-28 (§4.14, §4.15) |
 | `--imagens=auto\|ocr\|modelo` | recurso | **feito** 2026-11-28 (§4.15) |
 | Tradução de Markdown com dicionário oficial | projeto novo | **planejado**: ver `PLANO_TRADUCAO.md` |
+| Caracteres estranhos, abas laterais, parágrafos partidos, ornamentos de quadro, aviso de tabela não reconhecida | correção | **feito** 2026-11-28 (CONVERTER_V2 §4.16–4.20) |
+| Reconstruir tabelas sem grade pelas coordenadas | melhoria | **pendente**: ver seção abaixo |
+| Ordem de leitura do texto em volta de figuras | melhoria | **pendente**: ver seção abaixo |
+| Uniões de parágrafo recusadas pela trava do PDF (SWADE) | melhoria | **pendente**: ver seção abaixo |
+| Itens de lista partidos em dois "- " | melhoria | **pendente**: ver seção abaixo |
+| Título "ARQUÉTIPOS DO" truncado (Livro de Regras PDF 19) | investigar | **pendente** |
 
 ## Offset automático (`--offset=auto`)
 
@@ -163,3 +169,96 @@ após a criação", págs. 21 e 54) que o Docling exporta como parágrafos solto
 às vezes grudados ao texto. Ideia: ler as anotações pelo pypdf (`/Annots`) e
 marcá-las como callout `> [!warning] Errata` em vez de texto corrido; ou
 removê-las e listá-las no relatório. Decidir com o usuário.
+
+## Reconstruir tabelas sem grade pelas coordenadas do PDF
+
+Situação: hoje só há o **aviso** `[REVISAR] possível tabela não reconhecida`
+(CONVERTER_V2 §4.19). Discutido com o usuário em 2026-11-28; ficou para depois por
+ser o item mais pesado e de maior risco.
+
+**Problema.** Tabelas sem linhas de grade, às vezes com fundo decorado, são lidas
+pelo Docling como texto solto. Cada célula vira uma linha ou um item de lista, e
+colunas numéricas podem ir parar no meio de outro bloco.
+
+**Casos-base (usar como teste):**
+
+| Livro | Pág. impressa (PDF) | Tabela | Como saiu |
+|---|---|---|---|
+| Deadlands Livro de Regras | 36 (38) | Veículos terrestres e aquáticos | cabeçalho numa linha ("Carroção Tamanho Manob. Vel. Máx. Resistência Trip. Custo"), valores em itens "- +1", "- 19 km/h" |
+| Deadlands Livro de Regras | 38 (40) | Roupas; Elixires e Tônicos | "Item / Custo Peso" soltos; alguns itens viraram `######` |
+| Deadlands Livro de Regras | 62 (64) | Favores | texto e coluna de números separados; "2", "3", "4" foram parar no meio do bloco do MNEMÔRIZADOR |
+| SWADE | (PDF 83, 99) | Armaduras; veículos | cabeçalho de colunas fora de tabela, 61 valores soltos |
+
+**Abordagem proposta:**
+
+1. Partir das páginas avisadas por `avisar_tabelas_nao_reconhecidas`.
+2. Pelo pypdf (`visitor_text`), pegar palavras com x/y. Delimitar a região da
+   tabela: do cabeçalho de colunas (linha com `COLUNAS_TABELA`) até a próxima
+   linha que não se alinha às colunas (ou um título).
+3. Achar as colunas pelos x iniciais recorrentes (agrupar com tolerância
+   ~3 pt); as linhas, pelo y. Linhas de "Observações: …" que ocupam a largura
+   toda viram uma linha própria (ou célula mesclada) abaixo do item.
+4. Montar a tabela Markdown e **substituir** no Markdown o trecho
+   correspondente (do cabeçalho solto até o último valor solto).
+5. Conferência obrigatória antes de substituir: todos os números/valores da
+   região do PDF aparecem na tabela, e todo o texto removido do Markdown está na
+   tabela. Se falhar, só avisa (como hoje).
+6. Cada tabela reconstruída vai para o relatório como `[REVISAR]`.
+
+**Riscos:** colunas com texto que quebra em duas linhas (nome do veículo),
+cabeçalhos em duas linhas ("Vel. Máx." / "(Km/H)"), tabelas lado a lado em duas
+colunas da página, Favores (texto longo à esquerda, número à direita).
+
+**Alternativa barata:** recortar a região da tabela como imagem e deixá-la junto
+do texto, para conferência manual.
+
+## Ordem de leitura do texto em volta de figuras
+
+Situação: **pendente**, nem detectado nem corrigido (só a união de parágrafos
+recusa juntar os pedaços fora de ordem; CONVERTER_V2 §4.18).
+
+**Problema.** Quando o texto contorna uma ilustração, o Docling ordena os
+pedaços pela altura, não pela coluna, e intercala trechos de colunas diferentes.
+
+**Casos-base:**
+- SWADE pág. 17: a seção "Pequenino" ocupa a primeira coluna inteira; o texto
+  depois das imagens é dela, e o trecho "metro de altura…" sai embaralhado
+  (completo, mas fora de ordem). Aparece no relatório como união recusada:
+  "Medem cerca de um ⟂ em seu cenário".
+- Livro de Regras pág. 178: Pinças do Bando de Filhotes de Carrapato.
+
+**Abordagem proposta (conservadora):**
+1. Detectar: pedaços de uma página cujo x inicial (pypdf) é de uma coluna, mas que
+   aparecem na leitura do Docling entre pedaços de outra coluna; ou a trava do
+   PDF da união de parágrafos falhando (o fim de A seguido, no PDF, de um texto que
+   está em outro bloco).
+2. Primeiro só marcar `[REVISAR] possível texto fora de ordem` com a página.
+3. Reordenar (por coluna e depois por y) só depois de medir em vários casos, e
+   conferindo que o texto reordenado tem as mesmas palavras.
+
+## Uniões de parágrafo recusadas pela trava do PDF
+
+No SWADE, 10 uniões certas foram recusadas ("Isso ajudará ⟂ as personagens", "em
+sua ⟂ maioria"), porque o pypdf lê os quadros laterais no meio da coluna e a
+continuação fica a mais de 250 caracteres do fim de A no texto do PDF. Ideia:
+fazer a trava pela **posição** em vez da ordem do texto. A termina no pé de uma
+coluna ou página, B começa no topo da coluna ou página seguinte, e as duas partes
+têm a mesma fonte e o mesmo tamanho. Assim o caso "Pequenino" continua recusado,
+porque lá A não termina no pé da coluna.
+
+## Itens de lista partidos em dois "- "
+
+Na lista de habilidades das criaturas, a continuação de um item às vezes vira
+outro item ("- Invulnerabilidade Limitada: Um" + "- homem-rato…", Livro de
+Regras; "- Destemido: Imune a Medo e" + "- Intimidar."). Ideia: juntar o item que
+termina sem pontuação com o seguinte, se este começa com minúscula ou não tem o
+padrão "Nome: descrição". Usar a mesma trava do PDF da §4.18.
+
+## Título "ARQUÉTIPOS DO" truncado
+
+O título sobre imagem da pág. PDF 19 do Livro de Regras saiu como
+"## ARQUÉTIPOS DO". O resto ("OESTE ESTRANHO") provavelmente foi descartado
+por `detectar_faixas` como cabeçalho corrido ("DEADLANDS: O OESTE ESTRANHO"
+está na aba lateral). Investigar as linhas da caixa da figura e excluir só as
+linhas de texto girado, não as horizontais.
+

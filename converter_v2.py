@@ -653,6 +653,41 @@ def avisar_tabelas_suspeitas(paginas, rel):
             bloco = []
 
 
+COLUNAS_TABELA = {"custo", "peso", "tamanho", "manob", "vel", "resistencia", "trip", "dano",
+                  "alcance", "pa", "cdt", "tiros", "for", "min", "classe", "pgto", "item",
+                  "aparar", "armadura", "rolagem", "efeito", "valor"}
+RE_VALOR_SOLTO = re.compile(r"^(?:-\s+)?(?:[-+]?\$?\d[\d.,]*\s*(?:km/h|kg|K|\(\d+\)|\([A-Za-zÀ-ú]+\))?"
+                            r"|\d+\+\d+|-)$")
+MIN_VALORES_SOLTOS = 3     # Favores (pág. 62): "2", "3", "4" soltos entre parágrafos
+
+
+def avisar_tabelas_nao_reconhecidas(paginas, rel):
+    """Não altera nada: avisa páginas com sinais de tabela que o Docling leu como
+    texto solto (cabeçalho de colunas fora de tabela, ou valores soltos em linhas
+    próprias). Reconstruir a tabela fica para depois (PENDENCIAS.md)."""
+    for pagina_pdf, linhas in paginas:
+        motivos = []
+        valores = 0
+        for linha in linhas:
+            t = linha.strip()
+            if not t or t.startswith("|"):
+                continue
+            if RE_VALOR_SOLTO.match(t):
+                valores += 1
+                continue
+            palavras = [normalizar(p).strip(".:") for p in re.sub(r"^#+\s*", "", t).split()]
+            if re.match(r"(#|-\s|\*)", t) or ":" in t:
+                continue          # títulos, listas e rótulos ("Armadura +5: …") não são cabeçalho de colunas
+            if 2 <= len(palavras) <= 10 and sum(p in COLUNAS_TABELA for p in palavras) >= 2 \
+                    and sum(p in COLUNAS_TABELA for p in palavras) >= 0.4 * len(palavras):
+                motivos.append(f"cabeçalho de colunas fora de tabela: '{t[:50]}'")
+        if valores >= MIN_VALORES_SOLTOS:
+            motivos.append(f"{valores} valores soltos em linhas próprias")
+        if motivos:
+            rel.append(f"[REVISAR] Pág. PDF {pagina_pdf}: possível tabela não reconhecida "
+                       f"({'; '.join(motivos[:3])})")
+
+
 def linhas_de_secao_em_tabelas(md, rel):
     """Linha de tabela com o mesmo texto em todas as células ("Corpo a Corpo - Leves"
     repetido em cada coluna, célula mesclada no PDF) vira um subtítulo em negrito
@@ -702,17 +737,226 @@ def juntar_hifenizacao(md):
 
 
 # ---------------------------------------------------------------------------
+# 6. Caracteres estranhos (glifos de fontes de ícones e pontilhados de índice)
+# ---------------------------------------------------------------------------
+
+# medido nos 3 livros Deadlands/SWADE (2026-11-28):
+#   "�����" (U+FFFD em sequência) = pontilhado do índice, às vezes precedido de \x08;
+#   \x84, \x83 = ícone de marcador de lista ("- \x84 Texto"); \x90 = ícone antes de perícia
+#   ("#### \x90ATLETISMO"); \x07 = ícone em lista de tabela; \x08 = separador do índice.
+RE_PONTILHADO = re.compile(r"\x08?�{3,}")
+RE_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+
+def limpar_caracteres(md, rel):
+    """Pontilhado de índice vira um espaço; códigos de controle (ícones de fontes
+    especiais) somem. U+FFFD isolado (letra perdida) fica e vai para revisão."""
+    n_pont = len(RE_PONTILHADO.findall(md))
+    md = RE_PONTILHADO.sub(" ", md)
+    n_ctrl = len(RE_CONTROLE.findall(md))
+    md = RE_CONTROLE.sub(" ", md)
+    if n_pont or n_ctrl:
+        # espaços duplos criados pela troca ("- \x84 Texto" -> "- Texto"), sem mexer
+        # no alinhamento de tabelas (linhas com "|") nem na indentação
+        md = "\n".join(l if l.startswith("|") else re.sub(r"(?<=\S) {2,}(?=\S)", " ",
+                       re.sub(r"^(#+|[-*]|>)\s{2,}", r"\1 ", l)).rstrip()
+                       for l in md.split("\n"))
+        md = re.sub(r"^(#+) +(?=\S)", r"\1 ", md, flags=re.M)
+        rel.append(f"Caracteres estranhos: {n_pont} pontilhados de índice e "
+                   f"{n_ctrl} ícones/códigos de controle removidos")
+    sobras = [m.start() for m in re.finditer("�", md)]
+    for pos in sobras[:20]:
+        trecho = md[max(0, pos - 30):pos + 30].replace("\n", " ")
+        rel.append(f"[REVISAR] caractere ilegível (�) no texto: '…{trecho}…'")
+    if len(sobras) > 20:
+        rel.append(f"[REVISAR] … mais {len(sobras) - 20} caracteres ilegíveis (�)")
+    return md
+
+
+# ---------------------------------------------------------------------------
+# 7. Abas laterais (texto girado na borda: "CAPÍTULO 1", "TERRA DE NINGUÉM")
+# ---------------------------------------------------------------------------
+
+MIN_PAGINAS_LATERAL = 3   # texto girado repetido em 3+ páginas = aba; créditos girados aparecem em 1-2
+
+
+def detectar_laterais(reader):
+    """{página_pdf: {chave: texto}} dos textos girados 90° que se repetem em várias
+    páginas (abas de capítulo na lateral). Medido: SWADE "CAPÍTULO 1" (32 págs.),
+    Livro de Regras "TERRA DE NINGUÉM" (14), Compêndio "RELÍQUIAS" (9)."""
+    from collections import defaultdict
+    por_pagina = defaultdict(dict)
+    paginas_de = defaultdict(set)
+    for i, pagina in enumerate(reader.pages):
+        trechos = []
+
+        def visitor(texto, cm, tm, font_dict, font_size):
+            t = (texto or "").strip()
+            if not t:
+                return
+            a = tm[0] * cm[0] + tm[1] * cm[2]
+            b = tm[0] * cm[1] + tm[1] * cm[3]
+            if abs(a) < 1e-3 and abs(b) > 1e-3:      # base do texto na vertical
+                trechos.append(t)
+
+        try:
+            pagina.extract_text(visitor_text=visitor)
+        except Exception:
+            continue
+        for t in trechos + ([" ".join(trechos)] if len(trechos) > 1 else []):
+            t = re.sub(r"\s+", " ", t).strip()
+            if 3 <= len(t) <= 60:
+                chave = compacto(t)
+                por_pagina[i + 1][chave] = t
+                paginas_de[chave].add(i + 1)
+    return {p: {c: t for c, t in d.items() if len(paginas_de[c]) >= MIN_PAGINAS_LATERAL}
+            for p, d in por_pagina.items()}
+
+
+def remover_laterais(paginas, laterais, marcadores, rel):
+    """Remove a linha inteira igual à aba lateral girada DAQUELA página. Um título
+    só sai se não houver marcador do PDF com o mesmo texto nessa página (abertura
+    de capítulo)."""
+    if not laterais:
+        return
+    titulos_marcador = {(m["pagina_pdf"], compacto(m["titulo"])) for m in marcadores}
+    removidas = {}
+    for pagina_pdf, linhas in paginas:
+        abas = laterais.get(pagina_pdf)
+        if not abas:
+            continue
+        novas = []
+        for linha in linhas:
+            nucleo = re.sub(r"^#+\s+|^\*\*(.*)\*\*$", r"\1", linha.strip()).strip("* ")
+            chave = compacto(nucleo)
+            if chave in abas and not (RE_TITULO.match(linha.strip())
+                                      and (pagina_pdf, chave) in titulos_marcador):
+                removidas[abas[chave]] = removidas.get(abas[chave], 0) + 1
+                continue
+            novas.append(linha)
+        linhas[:] = novas
+    for texto, n in sorted(removidas.items()):
+        rel.append(f"[REVISAR] aba lateral (texto girado na borda) removida {n}x: '{texto}'")
+
+
+# ---------------------------------------------------------------------------
+# 8. Parágrafos partidos (quebra de página ou de coluna)
+# ---------------------------------------------------------------------------
+
+MIN_CARACTERES_UNIR = 30
+RE_FIM_ABERTO = re.compile(r"[a-zà-úA-ZÀ-Ú0-9,]$")
+RE_INICIO_MINUSCULO = re.compile(r"^[a-zà-ú]")
+RE_ESTRUTURA = re.compile(r"^(#|\||-\s|\*\s|\d+[.)]\s|>|!\[|`|<|\$\$|---)")
+
+
+def _paragrafo_comum(bloco):
+    return "\n" not in bloco.strip() and not RE_ESTRUTURA.match(bloco.strip())
+
+
+TRECHO_CONFERENCIA = 20     # caracteres (compactos) do fim de A e do início de B procurados no PDF
+MAX_DISTANCIA_UNIAO = 250   # B tem de começar até aqui depois do fim de A no texto do PDF
+                            # (folga para cabeçalho/rodapé/número de página entre as duas partes)
+
+
+def _texto_compacto_pdf(reader):
+    partes = []
+    for pagina in reader.pages:
+        try:
+            partes.append(compacto(pagina.extract_text() or ""))
+        except Exception:
+            partes.append("")
+    return "".join(partes)
+
+
+def _vizinhos_no_pdf(texto_pdf, fim_a, inicio_b):
+    """O fim de A é seguido de perto pelo início de B no texto do PDF? Evita unir
+    pedaços que o Docling tirou de ordem (ex.: SWADE "Pequenino", texto em volta
+    de figura). Sem achar o trecho, não une."""
+    a = compacto(fim_a)[-TRECHO_CONFERENCIA:]
+    b = compacto(inicio_b)[:TRECHO_CONFERENCIA]
+    if len(a) < 8 or len(b) < 4:
+        return False
+    pos = texto_pdf.find(a)
+    while pos >= 0:
+        fim = pos + len(a)
+        if texto_pdf.find(b, fim, fim + MAX_DISTANCIA_UNIAO + len(b)) >= 0:
+            return True
+        pos = texto_pdf.find(a, pos + 1)
+    return False
+
+
+def unir_paragrafos(md, rel, texto_pdf=None):
+    """Junta parágrafo terminado sem pontuação final ("…um grupo de") com o
+    seguinte começado em minúscula ("bandidos …"), mesmo com marcador de página
+    no meio. Os marcadores pulados vão para DEPOIS do parágrafo unido: a página
+    citada continua sendo a do início do parágrafo. Quadros (⟦Qn⟧) só se unem
+    dentro do mesmo quadro."""
+    blocos = re.split(r"\n{2,}", md)
+    saida, n, entre_paginas, juntas, recusadas = [], 0, 0, [], []
+    i = 0
+    while i < len(blocos):
+        atual = blocos[i]
+        while True:
+            m_q = RE_MARCA_QUADRO.search(atual)
+            texto = RE_MARCA_QUADRO.sub("", atual).rstrip()
+            ultima = texto.split("\n")[-1]
+            # parágrafo comum, ou lista cujo ÚLTIMO item ficou aberto
+            # ("- AGWÉ: … Aqueles que são conduzidos" + "por Agwé são melancólicos…")
+            lista = all(re.match(r"-\s", l) for l in texto.split("\n"))
+            if not ((_paragrafo_comum(texto) or lista) and len(ultima) >= MIN_CARACTERES_UNIR
+                    and RE_FIM_ABERTO.search(ultima)):
+                break
+            j, marcadores = i + 1, []
+            while j < len(blocos) and RE_MARCADOR.match(blocos[j].strip()):
+                marcadores.append(blocos[j].strip())
+                j += 1
+            if j >= len(blocos):
+                break
+            prox = blocos[j]
+            m_q2 = RE_MARCA_QUADRO.search(prox)
+            prox_texto = RE_MARCA_QUADRO.sub("", prox).strip()
+            mesmo_quadro = (m_q.group(1) if m_q else None) == (m_q2.group(1) if m_q2 else None)
+            if not (mesmo_quadro and _paragrafo_comum(prox_texto)
+                    and RE_INICIO_MINUSCULO.match(prox_texto)):
+                break
+            if texto_pdf is not None and not _vizinhos_no_pdf(texto_pdf, ultima, prox_texto):
+                recusadas.append(f"  …{ultima[-45:]} ⟂ {prox_texto[:45]}…")
+                break
+            atual = texto + " " + prox.strip()
+            n += 1
+            juntas.append(f"  …{ultima[-45:]} ⟂ {prox_texto[:45]}…"
+                          + (f" (através de {marcadores[0].strip('`')})" if marcadores else ""))
+            if marcadores:
+                entre_paginas += 1
+                blocos[j + 1:j + 1] = marcadores      # reaparecem logo após o parágrafo unido
+            i = j
+        saida.append(atual)
+        i += 1
+    if n:
+        rel.append(f"[REVISAR] {n} parágrafos partidos foram unidos ({entre_paginas} através de "
+                   "quebra de página; o marcador de página foi para depois do parágrafo):")
+        rel.extend(juntas)
+    if recusadas:
+        rel.append(f"[REVISAR] {len(recusadas)} possíveis parágrafos partidos NÃO foram unidos "
+                   "(no PDF as partes não estão em sequência; pode ser texto fora de ordem):")
+        rel.extend(recusadas)
+    return "\n\n".join(saida)
+
+
+# ---------------------------------------------------------------------------
 # Pós-processamento completo
 # ---------------------------------------------------------------------------
 
 def pos_processar(md, caminho_pdf, offset, sem_marcadores=False, manter_repetidos=False):
     reader = PdfReader(str(caminho_pdf))
     rel = []
+    md = limpar_caracteres(md, rel)
     marcadores = [] if sem_marcadores else ler_marcadores(reader)
     paginas = dividir_em_paginas(md, offset)
     if not manter_repetidos:
         # antes dos títulos: a marca d'água pode vir grudada num título ou parágrafo
         remover_repetidos(paginas, detectar_repetidos(reader), rel)
+        remover_laterais(paginas, detectar_laterais(reader), marcadores, rel)
 
     fontes = Fontes(reader)
     fontes.preparar_ranking(paginas)
@@ -727,11 +971,13 @@ def pos_processar(md, caminho_pdf, offset, sem_marcadores=False, manter_repetido
 
     reconstruir_tabelas(paginas, rel)
     avisar_tabelas_suspeitas(paginas, rel)
+    avisar_tabelas_nao_reconhecidas(paginas, rel)
     md = juntar_paginas(paginas, offset)
     md = tirar_marcadores_de_tabelas(md)
     md = linhas_de_secao_em_tabelas(md, rel)
     md = juntar_hifenizacao(md)
     md = re.sub(r"\n{3,}", "\n\n", md)
+    md = unir_paragrafos(md, rel, _texto_compacto_pdf(reader))
     return md, rel
 
 
@@ -1174,6 +1420,41 @@ def detectar_faixas(imagens, doc, caminho_pdf=None):
     return faixas, textos_reais
 
 
+MAX_LADO_ORNAMENTO_QUADRO = 100   # px (escala 2): cantos de moldura medidos 80-90 px;
+                                  # logotipos/código de barras dos créditos 110-115 px (e têm texto)
+MAX_LETRAS_ORNAMENTO = 2          # ornamento não tem texto legível pelo OCR
+_READER_QUADROS = {}
+
+
+def _ornamento_de_quadro(picture, img, doc, caminho_pdf, cache):
+    """Enfeite de canto/borda de quadro (ex.: arabescos do "Efeito Morgana"): imagem
+    pequena, sem texto, com o centro dentro (ou na borda) de um fundo de quadro.
+    Sem caixa de fundo no PDF ou sem OCR, não decide (mantém a imagem)."""
+    if not caminho_pdf or max(img.size) > MAX_LADO_ORNAMENTO_QUADRO:
+        return False
+    try:
+        prov = picture.prov[0]
+        p = prov.page_no
+        bb = prov.bbox.to_bottom_left_origin(page_height=doc.pages[p].size.height)
+    except Exception:
+        return False
+    if p not in cache:
+        reader = _READER_QUADROS.get(str(caminho_pdf))
+        if reader is None:
+            reader = _READER_QUADROS[str(caminho_pdf)] = PdfReader(str(caminho_pdf))
+        try:
+            cache[p] = _caixas_de_fundo(reader.pages[p - 1])
+        except Exception:
+            cache[p] = []
+    cx, cy = (bb.l + bb.r) / 2, (bb.b + bb.t) / 2
+    if not any(_dentro(cx, cy, c, folga=15) for c in cache[p]):
+        return False
+    linhas = ocr_linhas(img)
+    if linhas is None:
+        return False
+    return _letras_ocr(linhas) <= MAX_LETRAS_ORNAMENTO
+
+
 def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None, caminho_pdf=None):
     embutidas = embutidas or {}
     """Decide, para cada imagem, entre: salvar o desenho, usar a transcrição
@@ -1199,6 +1480,7 @@ def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None, caminho_pdf
             por_hash.setdefault(h, {"n": 0, "arquivo": None})["n"] += 1
 
     faixas, textos_reais = detectar_faixas(imagens, doc, caminho_pdf)
+    caixas_fundo = {}     # cache por página: caixas de fundo de quadro (pypdf)
 
     for k, (picture, img, h) in enumerate(imagens):
         if img is None:
@@ -1218,6 +1500,10 @@ def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None, caminho_pdf
         if min(largura, altura) < MIN_LADO_PX or _area_relativa(picture, doc) < MIN_AREA_PAGINA:
             picture.image = None
             estat["ornamentos ignorados"] += 1
+            continue
+        if _ornamento_de_quadro(picture, img, doc, caminho_pdf, caixas_fundo):
+            picture.image = None
+            estat["ornamentos de quadro ignorados"] = estat.get("ornamentos de quadro ignorados", 0) + 1
             continue
 
         try:
@@ -1637,6 +1923,14 @@ def aplicar_callouts(md):
     def fechar():
         if atual is None:
             return
+        # título partido em duas linhas: "O EFEITO" (texto em maiúsculas) + "## MORGANA"
+        # (ou "## O EFEITO" + "## MORGANA")
+        m2 = RE_TITULO.match(conteudo[1]) if len(conteudo) > 2 else None
+        m1 = RE_TITULO.match(conteudo[0])
+        parte1 = m1.group(2) if m1 else conteudo[0].strip()
+        if (m2 and len(parte1) <= 40 and "\n" not in parte1 and parte1.isupper()
+                and m2.group(2).isupper() and len(m2.group(2)) <= 40):
+            conteudo[:2] = [f"{m2.group(1)} {parte1} {m2.group(2)}"]
         m = RE_TITULO.match(conteudo[0])
         if m and len(conteudo) > 1:
             titulo, corpo = m.group(2), conteudo[1:]

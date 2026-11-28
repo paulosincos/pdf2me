@@ -1,1 +1,7 @@
 venv
+__pycache__/
+# texto integral de livros (direitos autorais): fica só no disco
+saida_livros/
+testes/referencia/
+# saídas regeneráveis
+testes/saida/

@@ -40,19 +40,17 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
   corrido, deslocamento de quadros pelo modelo, novas tentativas no Ollama e
   `--config`; e foram feitas as primeiras conversões completas (Compêndio,
   Livro de Regras, Savage Worlds) em `saida_livros/`.
-- `saida_livros/` também tem as ferramentas usadas para conferir as notas de
-  `Regras/` do vault contra os livros: `conferir_notas.py` (alinha nota × seção
-  do livro, lista sobra/falta/campos/página), `ver.py` (nota e seção lado a
-  lado) e `pdfgrep.py` (busca no texto do PDF; cache `_texto_*.txt`). Os
-  `_texto_*.txt` e os `.md` convertidos são texto integral dos livros: não
-  publicar.
-- `converter_v2.py`, `CONVERTER_V2.md`, `PENDENCIAS.md`, `AGENTS.md`,
-  `CLAUDE.md`, `testes/` e `saida_livros/` **não estão commitados**. Commit só
-  quando o usuário pedir; perguntar antes se `testes/referencia/` e
-  `saida_livros/` (texto integral de livros) devem entrar no git ou no
-  `.gitignore`.
-- Regressão rápida passando com: Savage Worlds 905/77, Livro de Regras 490/60,
-  Compêndio 230/13, Hell on the High Plains 464/52 (alterações/`[REVISAR]`).
+- `ferramentas/` tem os utilitários usados para conferir as notas de `Regras/`
+  do vault contra os livros: `conferir_notas.py` (alinha nota × seção do livro,
+  lista sobra/falta/campos/página), `ver.py` (nota e seção lado a lado; lê
+  `saida_livros/conferencia/conferencia.json`), `pdfgrep.py` (busca no texto do
+  PDF; cache `saida_livros/_texto_*.txt`) e `rodar_livros.sh` (reconverte os 3
+  livros em sequência).
+- **Fora do git** (`.gitignore`): `saida_livros/` e `testes/referencia/` (texto
+  integral de livros, direitos autorais: nunca publicar), `testes/saida/`
+  (regenerada pela regressão) e `__pycache__/`. Commit só quando o usuário pedir.
+- Regressão rápida passando com: Savage Worlds 957/83, Livro de Regras 552/68,
+  Compêndio 260/17, Hell on the High Plains 536/53 (alterações/`[REVISAR]`).
 - O `pdf2md.bat` já chama o `converter_v2.py`.
 - Em 2026-11-28 também: títulos sobre imagem, recuperação do texto do PDF engolido
   por figuras, `--imagens=auto|ocr|modelo` (OCR com rapidocr + onnxruntime no venv)

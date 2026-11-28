@@ -99,16 +99,21 @@ impresso e calcular a diferença.
 
 **Em `pos_processar()`** (também roda com `--so-pos`):
 
+0. `limpar_caracteres()` — pontilhados de índice e ícones de fontes especiais
+   (§4.16).
 1. `ler_marcadores()` + `Fontes` — marcadores e tamanhos de fonte.
    Logo depois, `remover_repetidos(detectar_repetidos())` — marcas d'água e
-   cabeçalhos corridos (§4.10), antes dos títulos porque a marca d'água pode
-   vir grudada num título.
+   cabeçalhos corridos (§4.10) — e `remover_laterais(detectar_laterais())` —
+   abas de capítulo giradas na borda (§4.17), antes dos títulos porque a marca
+   d'água pode vir grudada num título.
 2. `corrigir_titulos()` — nível de cada título (§4.1–4.3).
 3. `inserir_titulos_ausentes()` — títulos dos marcadores que o Docling perdeu.
 4. `reconstruir_tabelas()` — tabelas de rolagem que viraram listas (§4.7).
-5. `avisar_tabelas_suspeitas()` — só avisa (§4.7).
+5. `avisar_tabelas_suspeitas()` e `avisar_tabelas_nao_reconhecidas()` — só
+   avisam (§4.7, §4.19).
 6. `juntar_paginas()`, `tirar_marcadores_de_tabelas()`,
    `linhas_de_secao_em_tabelas()`, `juntar_hifenizacao()`.
+7. `unir_paragrafos()` — parágrafos partidos por quebra de página/coluna (§4.18).
 
 **Por último**, `aplicar_callouts()` transforma os blocos marcados `⟦Qn⟧` em
 callouts `> [!note] Título`. Tem de ser **depois** do pós-processamento: ele
@@ -411,6 +416,94 @@ Medição no SWADE, páginas 8 a 50 do PDF:
 | `auto` | 154 a 175 s | 5 |
 | `ocr` | 94 s | nenhuma |
 
+### 4.16 Caracteres estranhos (`limpar_caracteres`)
+
+Medido nos 3 livros Deadlands/SWADE (2026-11-28):
+
+| Sequência | O que é | Tratamento |
+|---|---|---|
+| `�����` (3+ U+FFFD, às vezes após ``) | pontilhado do índice ("Novas Vantagens����18") | vira um espaço |
+| ``, `` | ícone de marcador de lista ("-  Texto") | removido |
+| `` | ícone antes de perícia ("#### ATLETISMO") | removido |
+| ``, `` e demais códigos de controle C0/C1 | ícones e separadores de fontes especiais | removidos |
+| `�` isolado | letra perdida (não se sabe qual) | **mantido** e listado como `[REVISAR]` (até 20 exemplos) |
+
+Os espaços duplos criados pela remoção são reduzidos, exceto em linhas de tabela.
+Totais na reconversão: Livro de Regras 57 pontilhados + 940 ícones; SWADE 41 + 514;
+Compêndio 9 + 282. Nenhum `�` isolado sobrou.
+
+### 4.17 Abas laterais giradas (`detectar_laterais`, `remover_laterais`)
+
+As abas de capítulo na borda da página ("CAPÍTULO 1" no SWADE, "TERRA DE NINGUÉM"
+no Livro de Regras, "RELÍQUIAS" no Compêndio) são texto **girado 90°** no PDF
+(matriz de texto com `a = 0` e `b ≠ 0`). Mudam a cada capítulo, então não atingem
+o limite de 35% dos cabeçalhos corridos (§4.10).
+
+- Aba = texto girado, de 3 a 60 caracteres, presente em **3 ou mais páginas**
+  (`MIN_PAGINAS_LATERAL`). Medido: só as abas passam; textos girados de créditos
+  ("RETROPUNK PUBLICAÇÕES") aparecem em 1–2 páginas.
+- Remove só a **linha inteira** igual à aba **daquela página** (também como título
+  ou em negrito).
+- Um título só sai se **não** houver marcador do PDF com o mesmo texto naquela
+  página (abertura de capítulo).
+- Cada remoção vai para o relatório.
+
+### 4.18 Parágrafos partidos (`unir_paragrafos`)
+
+Junta A + B quando:
+
+- A é parágrafo comum (sem título, lista, tabela, quadro, imagem, marcador) **ou
+  uma lista** cujo último item ficou aberto ("- AGWÉ: … Aqueles que são
+  conduzidos" + "por Agwé são…"), com 30+ caracteres na última linha;
+- A termina sem pontuação final (letra, número ou vírgula);
+- B é parágrafo comum e começa com **minúscula**;
+- entre os dois só há linhas em branco ou marcadores de página;
+- os dois estão no mesmo quadro (`⟦Qn⟧`), ou ambos fora de quadro;
+- **trava do PDF** (`_vizinhos_no_pdf`): os últimos 20 caracteres de A (compactos)
+  têm de aparecer no texto do PDF seguidos, a até 250 caracteres, pelos primeiros
+  20 de B. Sem isso, não une.
+  - Motivo: no SWADE pág. 17 ("Pequenino", texto em volta de figura) a regra sem
+    trava juntou "Medem cerca de um" + "em seu cenário", que não são vizinhos.
+
+Os marcadores de página pulados vão para **depois** do parágrafo unido: a página
+citada passa a ser a do início do parágrafo.
+
+Tudo vai para o relatório: cada união (`…fim de A ⟂ início de B…`) e cada união
+recusada pela trava. Medido na reconversão: Livro de Regras 63 unidas / 2
+recusadas; Compêndio 40 / 0; SWADE 45 / 10 (no SWADE o pypdf lê quadros laterais
+no meio da coluna, então várias continuações certas ficam a mais de 250
+caracteres e são recusadas, e isso é aceitável). Conferidas por amostragem,
+inclusive no Hell on the High Plains (inglês): nenhuma união errada.
+
+### 4.19 Aviso de tabela não reconhecida (`avisar_tabelas_nao_reconhecidas`)
+
+Não altera nada. Avisa por página quando há:
+
+- uma linha (sem `#`, `-`, `*` ou `:`) de 2 a 10 palavras com 2+ nomes de coluna
+  conhecidos (`COLUNAS_TABELA`: custo, peso, tamanho, manob, vel, resistência…),
+  pelo menos 40% das palavras; ou
+- 3+ valores soltos em linhas próprias ("2", "$400", "- 19 km/h", "11 (2)").
+
+Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), roupas
+(38), Favores (62). Falso positivo conhecido: índice remissivo (Compêndio PDF 117).
+
+### 4.20 Ornamentos de quadro (`_ornamento_de_quadro`) e título partido do quadro
+
+- Os arabescos dos cantos dos quadros (ex.: "O Efeito Morgana") passavam pelo
+  filtro de ornamento (48 px) e entravam no meio do callout, quebrando-o.
+- Agora é descartada a figura com:
+  - lado maior até 100 px (`MAX_LADO_ORNAMENTO_QUADRO`; medido: cantos 80–90 px,
+    logotipos e código de barras dos créditos 110–115 px);
+  - centro dentro (folga de 15 pt) de uma caixa de fundo de quadro do PDF
+    (`_caixas_de_fundo`);
+  - até 2 letras legíveis pelo OCR (`MAX_LETRAS_ORNAMENTO`).
+- Sem caixa de fundo ou sem OCR, não decide (mantém a imagem).
+- Teste: Livro de Regras PDF 8–12 → 4 ornamentos de quadro descartados, quadro
+  inteiro.
+- `aplicar_callouts` junta título partido em dois no começo do quadro ("## O
+  EFEITO" + "## MORGANA" → `> [!note] O EFEITO MORGANA`) quando as duas partes
+  estão em maiúsculas e têm até 40 caracteres.
+
 ## 5. Livros de teste
 
 PDFs na pasta do vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands`).
@@ -447,13 +540,14 @@ resultado desejado de títulos e tabelas.
 
    | Referência | Alterações | `[REVISAR]` |
    |---|---|---|
-   | Savage Worlds | 905 | 77 |
-   | Livro de Regras | 490 | 60 |
-   | Compêndio | 230 | 13 |
-   | Hell on the High Plains | 464 | 52 |
+   | Savage Worlds | 957 | 83 |
+   | Livro de Regras | 552 | 68 |
+   | Compêndio | 260 | 17 |
+   | Hell on the High Plains | 536 | 53 |
 
    (Hell on the High Plains passou de 463/51 para 464/52 com a remoção de
-   cabeçalhos corridos, §4.10.)
+   cabeçalhos corridos, §4.10; em 2026-11-28 todas subiram com §4.16–4.19:
+   cada união de parágrafo é uma linha no relatório.)
 
    Se uma mudança intencional alterar os números, compare os relatórios de
    `testes/saida/` com os da versão anterior (`diff` dos `.relatorio.txt`
@@ -486,9 +580,10 @@ direitos autorais): não publicar.
   partem uma frase **e** o modelo confirma (§4.12). Quadro entre parágrafos
   completos fica onde está.
 - Texto que contorna ilustrações pode sair fora de ordem (ex.: Pinças do
-  Bando de Filhotes de Carrapato, Livro de Regras pág. 178).
-- Tabelas de várias colunas desmontadas pelo Docling (ex.: veículos do Livro
-  de Regras) não são reconstruídas; tabelas desalinhadas só são avisadas.
+  Bando de Filhotes de Carrapato, Livro de Regras pág. 178; "Pequenino", SWADE
+  pág. 17). Ver `PENDENCIAS.md`.
+- Tabelas de várias colunas desmontadas pelo Docling (ex.: veículos, roupas e
+  Favores do Livro de Regras) não são reconstruídas; só são avisadas (§4.19).
 - Marcadores podem usar nomes diferentes dos títulos impressos (ex.: "Raça" ×
   "Ancestralidade"): esses títulos ficam com nível relativo e `[REVISAR]`.
 - O modo só-fonte é aproximado (31–69% de concordância com os marcadores).
