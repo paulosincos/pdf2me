@@ -1,0 +1,80 @@
+"""Regenerates tests/golden/ from the CURRENT package, after an intentional
+change of behavior. Review first what changed (the failing test shows it, and
+the .relatorio.jsonl tells which step wrote each line); then:
+
+    python -m tests.update_golden            # everything (~5 min)
+    python -m tests.update_golden post profile
+    python -m tests.update_golden fake 0     # one fake Docling case
+
+Write in the commit/PDF2MD.md why the output changed.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from tests.helpers import BOOKS, FAKE_CASES, GOLDEN, PDFS, REFERENCE
+
+
+def update_post():
+    from tests.test_regression_post import run_post
+    (GOLDEN / "post").mkdir(parents=True, exist_ok=True)
+    for md, pdf, offset in BOOKS:
+        if not (REFERENCE / md).is_file() or not (PDFS / pdf).is_file():
+            continue
+        text, report = run_post(REFERENCE / md, PDFS / pdf, offset)
+        stem = md[:-3]
+        (GOLDEN / "post" / f"{stem}.pos.md").write_text(text, encoding="utf-8")
+        (GOLDEN / "post" / f"{stem}.pos.relatorio.txt").write_text(report, encoding="utf-8")
+        print("post:", stem)
+    md, pdf = REFERENCE / "Deadlands - Compêndio.original.md", PDFS / "Deadlands - Compêndio (SWADE) (+).pdf"
+    (GOLDEN / "options").mkdir(parents=True, exist_ok=True)
+    for key, disabled in (("sem_marcadores", ["read_bookmarks"]),
+                          ("manter_repetidos", ["remove_repeated_lines", "remove_side_tabs"])):
+        text, report = run_post(md, pdf, 2, disabled)
+        (GOLDEN / "options" / f"compendio.{key}.md").write_text(text, encoding="utf-8")
+        (GOLDEN / "options" / f"compendio.{key}.relatorio.txt").write_text(report, encoding="utf-8")
+        print("options:", key)
+
+
+def update_profile():
+    from pdf2md.profile import profile
+    (GOLDEN / "profile").mkdir(parents=True, exist_ok=True)
+    for name in ("Deadlands - Compêndio (SWADE) (+).pdf", "Deadlands - Hell on the High Plains.pdf"):
+        (GOLDEN / "profile" / f"{Path(name).stem}.perfil.txt").write_text(profile(PDFS / name) + "\n",
+                                                                         encoding="utf-8")
+        print("profile:", name)
+
+
+def update_fake(only=None):
+    from tests import fake_docling
+    (GOLDEN / "fake_docling").mkdir(parents=True, exist_ok=True)
+    for k, (key, name, a, b) in enumerate(FAKE_CASES):
+        if only is not None and k != only:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            md, report, images = fake_docling.run_package(PDFS / name, (a, b), tmp)
+        (GOLDEN / "fake_docling" / f"{key}.md").write_text(md, encoding="utf-8")
+        (GOLDEN / "fake_docling" / f"{key}.relatorio.json").write_text(
+            json.dumps(sorted(report), ensure_ascii=False, indent=0), encoding="utf-8")
+        (GOLDEN / "fake_docling" / f"{key}.images.json").write_text(json.dumps(images, indent=1),
+                                                                    encoding="utf-8")
+        print("fake_docling:", key)
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv) or ["post", "profile", "fake"]
+    if "post" in args:
+        update_post()
+    if "profile" in args:
+        update_profile()
+    if "fake" in args:
+        k = args.index("fake")
+        update_fake(int(args[k + 1]) if k + 1 < len(args) and args[k + 1].isdigit() else None)
+
+
+if __name__ == "__main__":
+    main()

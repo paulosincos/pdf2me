@@ -1,8 +1,10 @@
 venv
 __pycache__/
-# texto integral de livros (direitos autorais): fica só no disco
-saida_livros/
-testes/referencia/
+*.egg-info/
+# texto integral de livros e PDFs (direitos autorais): ficam só no disco
 exemplos_pdfs/
-# saídas regeneráveis
-testes/saida/
+saida_livros/
+tests/reference/
+tests/golden/
+# conversões reais dos testes (tests/excerpts.py, tests/parity_docling.py)
+tests/runs/

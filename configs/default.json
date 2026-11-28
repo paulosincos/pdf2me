@@ -1,0 +1,133 @@
+{
+  "engine": {
+    "name": "docling",
+    "params": {}
+  },
+  "steps": [
+    {
+      "name": "read_bookmarks",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "detect_repeated_lines",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "detect_side_tabs",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "read_pdf_text",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "read_embedded_images",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "detect_title_banners",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "handle_figures",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "mark_boxes",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "clean_characters",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "remove_repeated_lines",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "remove_side_tabs",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "measure_fonts",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "fix_heading_levels",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "insert_missing_headings",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "rebuild_roll_tables",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "warn_misaligned_tables",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "warn_unrecognized_tables",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "move_page_markers_out_of_tables",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "table_section_rows",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "join_hyphenation",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "collapse_blank_lines",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "join_split_list_items",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "join_split_paragraphs",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "box_callouts",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "move_boxes",
+      "enabled": true,
+      "params": {}
+    }
+  ]
+}

@@ -1,38 +1,165 @@
-# Pendências do converter_v2.py
+# Pendências do pdf2md
 
 O que falta fazer. O que já foi implementado está descrito em
-`CONVERTER_V2.md` (§4); instruções para agentes em `AGENTS.md`.
+`PDF2MD.md` (§5); instruções para agentes em `AGENTS.md`. Cada item novo é
+um passo (ou parâmetro de um passo) do pacote: ver `PDF2MD.md` §3.2.
 
 ## Resumo e ordem sugerida
 
 | # | Item | Tipo |
 |---|---|---|
-| 1 | Uniões de parágrafo recusadas pela trava do PDF (SWADE) | melhoria |
-| 2 | Itens de lista com continuação em maiúscula | melhoria |
-| 3 | Cabeçalhos corridos que variam por capítulo | melhoria |
-| 4 | Anotações de errata do PDF no texto | limitação (decidir com o usuário) |
-| 5 | Casos ambíguos decididos pelo modelo | ideia |
-| 6 | Reconstruir tabelas sem grade pelas coordenadas | melhoria (difícil) |
-| 7 | Ordem de leitura do texto em volta de figuras | melhoria (difícil) |
-| 8 | Imagens recuperadas na posição exata | melhoria |
-| 9 | Quadros que não começam pelo título | limitação, sem solução definida |
+| 1 | Figura sobre texto real transcrita pelo modelo, com perda de texto (Tormenta 20, Elfo) | **correção (fidelidade)** |
+| 2 | Texto real recuperado de figura: linhas duplicadas e colunas grudadas (Tormenta 20 pág. 19) | **correção (fidelidade)** |
+| 3 | Ilustrações reais faltando, sombras e marcadores de página salvos como imagem (Numenera 94–101) | correção |
+| 4 | Títulos "Armas" e "Masmorras" saíram como imagem (Tormenta 20) | correção |
+| 5 | Linha de tabela virou título sobre imagem: "Montante 5 shins" (Numenera PDF 97) | correção |
+| 6 | "PARTE N:" em negrito separado do título da Parte (Numenera) | melhoria |
+| 7 | Uniões de parágrafo recusadas pela trava do PDF (SWADE) | melhoria |
+| 8 | Itens de lista com continuação em maiúscula | melhoria |
+| 9 | Cabeçalhos corridos que variam por capítulo | melhoria |
+| 10 | Casos ambíguos decididos pelo modelo | ideia |
+| 11 | Reconstruir tabelas sem grade pelas coordenadas | melhoria (difícil) |
+| 12 | Ordem de leitura do texto em volta de figuras | melhoria (difícil) |
+| 13 | Imagens recuperadas na posição exata | melhoria |
+| 14 | Quadros que não começam pelo título | limitação, sem solução definida |
 
 Projeto separado, não iniciado: tradução com dicionário oficial
 (`PLANO_TRADUCAO.md`).
 
+## Como os achados de 2026-11-28 foram obtidos
+
+Rodada de `python -m tests.excerpts` (modo `auto`, modelo `gemma:gen`) revisada
+pelo usuário e pelo agente. As saídas estão em
+`tests/runs/excerpts_20261128-174407/` (fora do git; se a pasta tiver sido
+apagada, rode `tests.excerpts` de novo: os casos estão nos trechos padrão).
+Todos os itens 1–6 vêm do protótipo (a migração é idêntica a ele); nenhum foi
+introduzido pela migração. Antes de corrigir: reproduzir no trecho, medir a
+regra nos outros trechos e, se mudar saídas de referência, regravar
+`tests/golden/` (`tests.update_golden`) explicando em `PDF2MD.md` §9.
+
 ## A validar na próxima reconversão
 
-- Título "ARQUÉTIPOS DO" (Livro de Regras PDF 19, §4.22): só aparece numa
-  reconversão, porque o caminho do Docling não passa pela regressão `--so-pos`.
-- Deslocamento de quadros pelo modelo (§4.12): conferir os
-  `[REVISAR] quadro movido` dos relatórios em `saida_livros/`.
-- Falha sem mensagem (Numenera PDF 22–30, uma vez): mitigada com novas
-  tentativas no Ollama (§4.13). Se repetir, rodar sem filtrar a saída do console.
+- Deslocamento de quadros pelo modelo (§5.12): os 2 casos da rodada de
+  2026-11-28 estavam certos; conferir mais casos nos `[REVISAR] quadro movido`
+  de conversões completas (`saida_livros/`).
+- Falha sem mensagem (Numenera PDF 22–30, uma vez, antes da migração): não
+  repetiu na rodada de 2026-11-28. Se repetir, rodar sem filtrar a saída do
+  console.
+
+Confirmado na rodada de 2026-11-28 e retirado daqui: título "ARQUÉTIPOS DO
+VELHO OESTE" inteiro (§5.22).
+
+## Figura sobre texto real transcrita pelo modelo (perda de texto)
+
+Achado na rodada de `tests.excerpts` em modo `auto` (2026-11-28), Tormenta 20
+PDF 28 (página do Elfo). Comportamento herdado do protótipo (a migração é
+idêntica a ele).
+
+**Problema.** A ilustração do elfo cobre a coluna de texto; o Docling a trata
+como figura e a figura vai ao modelo, cuja transcrição substitui a imagem. A
+transcrição perdeu duas linhas e meia: o Markdown diz "Depois, por conta nado
+foram escravizados pelos minotauros", o PDF diz "Depois, por conta de um
+estratagema de Glórienn, antiga Deusa dos Elfos, os membros da raça que não
+ficaram espalhados pelo Reinado foram escravizados…". O aviso `[REVISAR]
+possível alucinação` (47% das palavras do OCR conferem) disparou certo.
+
+**Causa provável.** Em `detect_title_banners`, o texto real da figura só é
+recuperado quando menos da metade das linhas já foi exportada pelo Docling;
+senão a figura segue para `handle_figures` → leitor de imagens → modelo. Isso
+fere a regra combinada ("nunca misturar texto real com texto lido na imagem").
+
+**Proposta.** Figura com texto real do PDF (≥ `min_real_letters`) nunca vai ao
+modelo nem ao OCR para transcrição: vira desenho, e o texto que faltar no
+Markdown sai do PDF (`format_real_text`). Medir antes nos trechos de teste
+quantas figuras caem nesse caso; conferir que nenhum texto exportado duplica.
+
+## Texto real recuperado de figura: duplicado e com colunas grudadas
+
+Tormenta 20 PDF 25 (pág. 19), saída de `detect_title_banners` →
+`format_real_text` (texto real do PDF dentro da caixa de uma figura).
+
+- **Duplicado:** "Vallen e Drikka. Vallen e Drikka. Humanos são Humanos são os
+  escolhidos os escolhidos dos deuses dos deuses". O próprio pypdf lê cada
+  trecho duas vezes (`extract_text` da página traz a linha
+  `'Vallen e Drikka. Vallen e Drikka. '`): o PDF desenha o texto em duas
+  camadas (ex. contorno + preenchimento). **Proposta:** em `figure_lines`,
+  descartar trecho idêntico na mesma posição (x, y com tolerância de ~1 pt) já
+  lido; medir em outros livros que não some texto legítimo repetido.
+- **Colunas grudadas:** saiu `- Broktar Hellpipes, anão bardo O povo mais
+  numeroso em Arton, humanos são considerados…`. "Broktar Hellpipes, anão
+  bardo" é a última linha de uma coluna (assinatura, encerra o assunto) e "O
+  povo mais numeroso…" é o início da outra coluna, no topo da página. Não é
+  `join_split_paragraphs` (B começa em maiúscula): é `format_real_text`, que só
+  separa colunas em caixas largas (> 45% da página) e só abre parágrafo novo
+  por recuo após pontuação, salto vertical ou linha em maiúsculas.
+  **Proposta:** abrir parágrafo novo quando a próxima linha **sobe** na página
+  (y menor que o da anterior: começou outra coluna) ou quando o x inicial muda
+  mais que a largura de uma coluna; conferir nos outros textos recuperados.
+- Observação do usuário (não é problema): Tormenta 20 pág. 152 — o texto que
+  está dentro da imagem aparece também como texto. Aceito.
+
+## Ilustrações reais faltando, sombras e marcadores de página como imagem
+
+Numenera 94–101 (usuário, 2026-11-28): **apareceram sombras e não a imagem
+real** de algumas ilustrações; e **alguns marcadores de página saíram como
+imagem** (não todos). Também em outros trechos do Numenera.
+
+Imagens salvas nesse trecho (`Numenera - Descoberta.p94-101_files/`):
+
+| Arquivo | Tamanho | Uniformidade | Contraste | Pág. do livro |
+|---|---|---|---|---|
+| ilustracao_001 | 573×732 | 0,34 | 44,2 | 94 |
+| ilustracao_002 | 276×550 | 0,41 | 54,1 | 95 |
+| ilustracao_003 | 84×188 | 0,65 | 47,3 | 96 |
+| ilustracao_004 | 76×186 | 0,58 | 52,0 | 96 |
+| ilustracao_005 | 96×184 | 0,50 | 46,6 | 96 |
+| ilustracao_006 | 314×317 | 0,56 | 85,7 | 98 |
+| ilustracao_007 | 281×88 | 0,43 | 38,7 | 99 |
+| ilustracao_008 | 1206×789 | 0,16 | 54,5 | 99 |
+| ilustracao_009 | 176×177 | 0,14 | 62,3 | 100 |
+
+**Primeiro passo:** abrir cada imagem, dizer qual é sombra, qual é marcador de
+página e qual ilustração real faltou (comparar com o PDF). Hipóteses: (a) a
+troca pela original (`handle_figures.match_embedded`, semelhança ≥ 0,45)
+escolheu a camada de sombra em vez da ilustração; (b) o filtro de sombras de
+`read_embedded_images` (uniformidade ≥ 0,95) não pega sombras com degradê;
+(c) os marcadores de página do Numenera (arte com o número) passam pelos
+filtros de ornamento porque se repetem em menos de `max_repeat_pages` / 
+`repeat_ornament` páginas do trecho. Medir os valores das imagens boas × ruins
+antes de mudar limites.
+
+## Títulos "Armas" e "Masmorras" saíram como imagem
+
+Tormenta 20 (usuário, 2026-11-28; provavelmente no trecho 145–152 e noutro
+trecho): os títulos desenhados "Armas" e "Masmorras" ficaram só como imagem,
+sem o título em texto. **Investigar** em `detect_title_banners`: há texto real
+do PDF na caixa da figura? (se sim, por que não virou título: comprimento,
+pontuação, "já exportado"?) Se não há, o OCR leu? E sem marcador (o Tormenta
+não tem), a faixa precisa repetir 3+ vezes ou ter proporção ≥ 2,5:1
+(`min_repeats`, `min_aspect_without_bookmark`) — títulos únicos de capítulo
+caem fora. Pode precisar de outro sinal (ex.: área ≥ `chapter_area`, ou texto
+real com fonte de título).
+
+## Linha de tabela virou título sobre imagem
+
+Numenera PDF 97: `detect_title_banners` gerou "título sobre imagem, texto do PDF
+'## Montante 5 shins'", depois `fix_heading_levels` o pôs em `#####`
+(`[REVISAR] título sem marcador, nível relativo`). É uma linha de tabela de
+equipamento (item + preço) dentro da caixa de uma figura. **Proposta:**
+recusar como título de faixa o texto que `headings.is_fake_heading` recusa, ou
+que termina em preço/número ("5 shins", "$400"); conferir nos outros trechos.
+
+## "PARTE N:" separado do título da Parte
+
+Numenera PDF 22: sai `**PARTE 2:**` (rótulo em negrito, `headings.is_label`) e,
+na linha seguinte, `# PERSONAGENS`. O ideal seria `# PARTE 2: PERSONAGENS`.
+**Proposta:** em `fix_heading_levels`, rótulo "PARTE/PART/CAPÍTULO + número:"
+logo antes de um título `#` é juntado a ele. Conferir os outros livros.
 
 ## Reconstruir tabelas sem grade pelas coordenadas do PDF
 
 Situação: hoje só há o **aviso** `[REVISAR] possível tabela não reconhecida`
-(CONVERTER_V2 §4.19). Discutido com o usuário em 2026-11-28; ficou para depois por
+(PDF2MD §5.19). Discutido com o usuário em 2026-11-28; ficou para depois por
 ser o item mais pesado e de maior risco.
 
 **Problema.** Tabelas sem linhas de grade, às vezes com fundo decorado, são lidas
@@ -50,9 +177,10 @@ colunas numéricas podem ir parar no meio de outro bloco.
 
 **Abordagem proposta:**
 
-1. Partir das páginas avisadas por `avisar_tabelas_nao_reconhecidas`.
+1. Partir das páginas avisadas por `warn_unrecognized_tables` (novo passo
+   `rebuild_grid_tables`, depois dele).
 2. Pelo pypdf (`visitor_text`), pegar palavras com x/y. Delimitar a região da
-   tabela: do cabeçalho de colunas (linha com `COLUNAS_TABELA`) até a próxima
+   tabela: do cabeçalho de colunas (linha com `COLUMN_WORDS`) até a próxima
    linha que não se alinha às colunas (ou um título).
 3. Achar as colunas pelos x iniciais recorrentes (agrupar com tolerância
    ~3 pt); as linhas, pelo y. Linhas de "Observações: …" que ocupam a largura
@@ -74,7 +202,7 @@ do texto, para conferência manual.
 ## Ordem de leitura do texto em volta de figuras
 
 Situação: **pendente**, nem detectado nem corrigido (só a união de parágrafos
-recusa juntar os pedaços fora de ordem; CONVERTER_V2 §4.18).
+recusa juntar os pedaços fora de ordem; PDF2MD §5.18).
 
 **Problema.** Quando o texto contorna uma ilustração, o Docling ordena os
 pedaços pela altura, não pela coluna, e intercala trechos de colunas diferentes.
@@ -108,7 +236,7 @@ porque lá A não termina no pé da coluna.
 
 ## Itens de lista com continuação em maiúscula
 
-A §4.21 só une a continuação em minúscula. Falta o caso "- Destemido: Imune a
+A §5.21 só une a continuação em minúscula. Falta o caso "- Destemido: Imune a
 Medo e" + "- Intimidar." (23 casos no Livro de Regras). Não unir só por "sem
 Nome:": "…ou" + "Escolher uma Vantagem" são opções diferentes. Ideia: exigir
 que o 1º item tenha o padrão "Nome:" e o 2º seja curto, sem ":" e terminado em
@@ -117,18 +245,11 @@ ponto; medir os falsos positivos antes. Usar a mesma trava do PDF.
 ## Cabeçalhos corridos que variam por capítulo
 
 "CAPÍTULO UM", "CAPÍTULO DOIS" no Tormenta 20 (~12% das páginas cada) não
-atingem o limite de 35% da §4.10; idem nomes de capítulo no cabeçalho. Ideia:
+atingem o limite de 35% da §5.10; idem nomes de capítulo no cabeçalho. Ideia:
 tratar "capítulo + palavra" como um padrão só e exigir a mesma altura na
 página; medir no Tormenta 20 antes. Nunca repetir a marca d'água no relatório
 (dados pessoais).
 
-## Anotações de errata do PDF no texto
-
-O Compêndio traz comentários de errata (ex.: "* Errata: Novato", "* Errata:
-após a criação", págs. 21 e 54) que o Docling exporta como parágrafos soltos,
-às vezes grudados ao texto. Ideia: ler as anotações pelo pypdf (`/Annots`) e
-marcá-las como callout `> [!warning] Errata` em vez de texto corrido; ou
-removê-las e listá-las no relatório. Decidir com o usuário.
 
 ## Casos ambíguos decididos pelo modelo
 
@@ -141,7 +262,7 @@ paralelismo 1); limitar o número de consultas.
 
 ## Tabelas desalinhadas pelo Docling
 
-`avisar_tabelas_suspeitas` só avisa. Exemplos: Lista de Cifras do Numenera
+`warn_misaligned_tables` só avisa. Exemplos: Lista de Cifras do Numenera
 (PDF 275–276: faltam os números 1–20, "49 50" numa célula), Índice do Livro de
 Regras (PDF 5: entradas fundidas). Mesmo caminho da reconstrução pelas
 coordenadas acima; nunca preencher valores ausentes por dedução.
@@ -162,5 +283,10 @@ do grupo for contínuo e estiver dentro da mesma imagem de fundo; medir falsos
 positivos no Tormenta 20 (página do Elfo, PDF 28) antes de adotar.
 
 ## Pequenas
+
+- Bug anotado na migração: `insert_missing_headings` falha (`min()` de lista
+  vazia) se nenhuma página do Markdown tiver número de página.
+- `ferramentas/conferir_notas.py` e `ver.py` dependem do vault do Obsidian
+  (fora do escopo); apagar ou adaptar.
 
 - O modo perfil não sugere `--limiar-fonte` automaticamente.

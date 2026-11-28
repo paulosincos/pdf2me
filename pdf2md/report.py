@@ -1,0 +1,63 @@
+"""Conversion report: every change a step makes, and what needs human review.
+
+Entries keep the step that produced them. Written as plain text (one line per
+entry, ``[REVISAR]`` prefix for review items - same format as the v2 report)
+and as JSON Lines for tooling.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .text import RE_BOX_MARK
+
+REVIEW_PREFIX = "[REVISAR] "
+
+
+@dataclass
+class Entry:
+    step: str
+    message: str
+    review: bool = False
+    page: int | None = None      # printed page, when known
+
+    def as_text(self) -> str:
+        return (REVIEW_PREFIX if self.review else "") + self.message
+
+
+class Report:
+    def __init__(self):
+        self.entries: list[Entry] = []
+        self.current_step = "-"
+
+    def add(self, message: str, *, review: bool = False, page: int | None = None) -> None:
+        # box marks are internal: never shown in the report
+        self.entries.append(Entry(self.current_step, RE_BOX_MARK.sub("", message), review, page))
+
+    def review(self, message: str, *, page: int | None = None) -> None:
+        self.add(message, review=True, page=page)
+
+    def extend_legacy(self, lines: list[str]) -> None:
+        """Lines in the v2 format ("[REVISAR] ..." marks review)."""
+        for line in lines:
+            if line.startswith(REVIEW_PREFIX):
+                self.review(line[len(REVIEW_PREFIX):])
+            else:
+                self.add(line)
+
+    @property
+    def review_count(self) -> int:
+        return sum(e.review for e in self.entries)
+
+    def to_text(self) -> str:
+        return "\n".join(e.as_text() for e in self.entries) + "\n"
+
+    def write(self, base: Path) -> tuple[Path, Path]:
+        txt = base.with_suffix(".relatorio.txt")
+        jsonl = base.with_suffix(".relatorio.jsonl")
+        txt.write_text(self.to_text(), encoding="utf-8")
+        jsonl.write_text("".join(json.dumps(asdict(e), ensure_ascii=False) + "\n"
+                                 for e in self.entries), encoding="utf-8")
+        return txt, jsonl

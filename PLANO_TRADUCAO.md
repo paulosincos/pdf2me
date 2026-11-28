@@ -2,7 +2,7 @@
 
 Situação: **planejado, não iniciado** (discutido em 2026-11-28).
 
-**Objetivo.** O script recebe um Markdown já extraído pelo `converter_v2.py` e gera
+**Objetivo.** O script recebe um Markdown já extraído pelo pacote `pdf2md` e gera
 uma cópia traduzida, por exemplo de inglês para português. A tradução é feita com o
 modelo local do Ollama (`gemma:gen`) e usa um dicionário com as traduções oficiais
 dos termos do jogo, extraído dos livros que existem nos dois idiomas.
@@ -105,10 +105,13 @@ de confiança.
 - **Relatório** (`.relatorio.txt`): pares de baixa confiança, títulos sem
   correspondente e divergências, para revisão.
 
-### 1.4 Reaproveitar do `converter_v2.py`
+### 1.4 Reaproveitar do pacote `pdf2md`
 
-- `ler_marcadores`, `parecido`, `normalizar` e `compacto`.
-- `estimar_offset`, aplicado aqui como deriva local e não como valor global.
+- `pdf/bookmarks.read_bookmarks`, `text.similar`, `text.normalize` e `text.compact`.
+- `pdf/offset.estimate_offset`, aplicado aqui como deriva local e não como valor global.
+- A tradução cabe no próprio pacote: motor `markdown` + passos `post` novos
+  (proteção do Markdown, tradução por bloco, conferências), com parâmetros na
+  config; o cliente `vision/ollama.py` já existe.
 - O Markdown dos livros já convertido em `saida_livros/`.
 
 ---
@@ -183,8 +186,8 @@ como `[REVISAR]`.
 - **Opções previstas:**
   - `--de=en --para=pt`;
   - `--glossario=arq.tsv`;
-  - `--modelo=`;
-  - `--paginas=` (só o trecho entre os marcadores de página);
+  - `--model`;
+  - `--pages` (só o trecho entre os marcadores de página);
   - `--incluir-propostos`;
   - `--sem-cache`.
 
@@ -208,7 +211,7 @@ Os livros paralelos também servem de **conjunto de teste**:
 ## 4. Ordem de execução
 
 1. Pré-requisito: os livros EN em PDF ou já convertidos para Markdown pelo
-   `converter_v2.py`.
+   pacote `pdf2md`.
 2. `extrair_glossario.py`:
    1. títulos e marcadores;
    2. listas fechadas;
@@ -222,8 +225,8 @@ Os livros paralelos também servem de **conjunto de teste**:
    3. conferências;
    4. cache.
 4. Avaliação num capítulo (§3) e ajuste de modelo e prompt.
-5. Documentar em `CONVERTER_V2.md`, ou num guia próprio, e criar testes em
-   `testes/`.
+5. Documentar em `PDF2MD.md`, ou num guia próprio, e criar testes em
+   `tests/`.
 
 ## 5. Questões em aberto
 
