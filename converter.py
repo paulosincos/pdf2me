@@ -10,7 +10,7 @@ from docling.datamodel.pipeline_options import PdfPipelineOptions, PictureDescri
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.types.doc import ImageRef, ImageRefMode
 
-def consultar_ollama_imagem(pil_image, prompt, modelo="gemma-geral"):
+def consultar_ollama_imagem(pil_image, prompt, modelo="gemma-general"):
     """Envia uma imagem PIL diretamente para o Ollama e retorna a resposta em texto."""
     buffer = io.BytesIO()
     pil_image.save(buffer, format="PNG")
@@ -90,7 +90,7 @@ def main():
     pipeline_options.picture_description_options = PictureDescriptionApiOptions(
         url="http://localhost:11434/v1/chat/completions",
         params=dict(
-            model="gemma-geral",
+            model="gemma-general",
             max_tokens=2500,
         ),
         prompt=prompt_triagem,
