@@ -17,12 +17,23 @@ e corrige, num pós-processamento, os problemas típicos da conversão.
   5. Imagens: na dúvida, mantém; triagem DESENHO x texto pelo Ollama;
      troca recortes pela imagem original do PDF; recupera ilustrações que o
      Docling não detectou; ignora fundos, sombras, fitas e molduras.
-  6. Quadros flutuantes viram callouts "> [!note]" (sem mover o texto).
+  6. Quadros flutuantes viram callouts "> [!note]"; só são movidos quando
+     partem uma frase e o modelo confirma que o texto continua.
   7. Junta palavras hifenizadas.
+  8. Remove marcas d'água e cabeçalhos corridos (texto repetido no PDF).
+  9. Offset automático (auto) e modo perfil (--perfil).
 
 Uso:
-  python converter_v2.py "livro.pdf" [pasta_saida] [offset_paginas] [--paginas=30-45]
-  python converter_v2.py --so-pos "livro.md" "livro.pdf" [offset_paginas]
+  python converter_v2.py "livro.pdf" [pasta_saida] [offset_paginas|auto] [--paginas=30-45]
+  python converter_v2.py --so-pos "livro.md" "livro.pdf" [offset_paginas|auto]
+  python converter_v2.py --perfil "livro.pdf" [--salvar [pasta]]
+
+  --manter-repetidos  não remove marcas d'água/cabeçalhos corridos.
+  --sem-mover-quadros não consulta o modelo para mover quadros.
+  --imagens=auto|ocr|modelo  como ler as figuras (padrão auto): auto = OCR faz a
+                 triagem e o modelo só transcreve imagens com texto; ocr = nunca
+                 usa o modelo; modelo = o modelo analisa todas (mais lento).
+  --config=arq.json   substitui limites numéricos (ex. {"MIN_CARACTERES_QUADRO": 200}).
 
   --paginas=A-B  converte só as páginas A a B do PDF (para testes rápidos).
   --modelo=NOME  modelo de visão do Ollama (padrão: gemma:gen).
@@ -694,11 +705,14 @@ def juntar_hifenizacao(md):
 # Pós-processamento completo
 # ---------------------------------------------------------------------------
 
-def pos_processar(md, caminho_pdf, offset, sem_marcadores=False):
+def pos_processar(md, caminho_pdf, offset, sem_marcadores=False, manter_repetidos=False):
     reader = PdfReader(str(caminho_pdf))
     rel = []
     marcadores = [] if sem_marcadores else ler_marcadores(reader)
     paginas = dividir_em_paginas(md, offset)
+    if not manter_repetidos:
+        # antes dos títulos: a marca d'água pode vir grudada num título ou parágrafo
+        remover_repetidos(paginas, detectar_repetidos(reader), rel)
 
     fontes = Fontes(reader)
     fontes.preparar_ranking(paginas)
@@ -734,27 +748,51 @@ PROMPT_TRIAGEM = (
 )
 
 
+TENTATIVAS_OLLAMA = 3   # nova tentativa (com espera de 5 s, 15 s) se o Ollama falhar
+
+
+def _chamar_ollama(conteudo, max_tokens=2500):
+    """Chama o Ollama (API compatível com OpenAI) com novas tentativas.
+    Na última falha, a exceção sobe para quem chamou."""
+    import time
+    payload = {"model": MODELO, "messages": [{"role": "user", "content": conteudo}],
+               "max_tokens": max_tokens}
+    for tentativa in range(TENTATIVAS_OLLAMA):
+        try:
+            req = urllib.request.Request(
+                f"{OLLAMA}/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                dados = json.loads(resp.read().decode("utf-8"))
+                return dados["choices"][0]["message"]["content"].strip()
+        except Exception as erro:
+            if tentativa == TENTATIVAS_OLLAMA - 1:
+                raise
+            espera = 5 if tentativa == 0 else 15
+            print(f"Aviso: Ollama falhou ({erro}); nova tentativa em {espera} s...", flush=True)
+            time.sleep(espera)
+
+
 def consultar_ollama_imagem(pil_image, prompt, modelo=None):
-    modelo = modelo or MODELO
-    buffer = io.BytesIO()
-    pil_image.save(buffer, format="PNG")
-    img_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
-    payload = {
-        "model": modelo,
-        "messages": [{"role": "user", "content": [
+    global MODELO
+    anterior = MODELO
+    MODELO = modelo or MODELO
+    try:
+        buffer = io.BytesIO()
+        pil_image.save(buffer, format="PNG")
+        img_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
+        return _chamar_ollama([
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{img_b64}"}},
-        ]}],
-        "max_tokens": 2500,
-    }
-    req = urllib.request.Request(
-        f"{OLLAMA}/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        dados = json.loads(resp.read().decode("utf-8"))
-        return dados["choices"][0]["message"]["content"].strip()
+        ])
+    finally:
+        MODELO = anterior
+
+
+def consultar_ollama_texto(prompt, max_tokens=400):
+    return _chamar_ollama([{"type": "text", "text": prompt}], max_tokens=max_tokens)
 
 
 MIN_LADO_PX = 48          # imagens menores que isso (em qualquer lado) são ornamentos
@@ -819,13 +857,330 @@ def _limpar_descricao(picture):
         pass
 
 
-def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None):
+# ---------------------------------------------------------------------------
+# Faixas de título (títulos desenhados como imagem)
+# ---------------------------------------------------------------------------
+# Muitos livros desenham os títulos de capítulo e de seção como arte ("COMEÇANDO",
+# "CAPÍTULO UM / PERSONAGENS", "ANCESTRALIDADES"). O Docling os trata como figura
+# e o título some do texto. Uma figura é considerada faixa de título quando:
+#   (a) o OCR (rapidocr) lê nela só um texto curto e nítido, e
+#   (b) o MESMO modelo de faixa (tamanho ±8%) se repete em 3+ figuras com texto
+#       curto no livro, ou o texto lido corresponde a um marcador da mesma página.
+# Logotipos, placas e citações aparecem uma vez só e continuam como imagem.
+# A figura é trocada pelo título em texto; o nível vem do marcador (se houver)
+# ou do tamanho da faixa (grande = capítulo, "#"; pequena = seção, "##").
+
+MIN_REPETICOES_FAIXA = 3
+TOLERANCIA_FAIXA = 0.08          # variação de largura/altura dentro do mesmo modelo
+AREA_FAIXA_CAPITULO = 0.10       # faixa com 10%+ da página = abertura de capítulo
+MAX_CARACTERES_FAIXA = 60
+NOTA_MIN_OCR = 0.9
+PROPORCAO_MIN_FAIXA = 2.5        # largura/altura mínima de faixa lida só por OCR, sem marcador
+FAIXAS_RELATORIO = []
+_OCR = []
+
+
+def _ocr():
+    if not _OCR:
+        try:
+            from rapidocr import RapidOCR
+            _OCR.append(RapidOCR(params={"Global.log_level": "error"}))
+        except Exception as erro:
+            print(f"  Aviso: OCR indisponível ({erro}); títulos desenhados ficam como imagem.")
+            _OCR.append(None)
+    return _OCR[0]
+
+
+_CACHE_OCR = {}
+
+
+def ocr_linhas(img):
+    """[(texto, nota)] lidos por OCR (com cache por imagem), ou None sem OCR instalado."""
+    motor = _ocr()
+    if motor is None:
+        return None
+    if id(img) in _CACHE_OCR:
+        return _CACHE_OCR[id(img)][1]
+    import numpy as np
+    try:
+        r = motor(np.array(img.convert("RGB")))
+        linhas = list(zip(r.txts or (), r.scores or ()))
+    except Exception:
+        linhas = []
+    _CACHE_OCR[id(img)] = (img, linhas)   # guarda img: o id não pode ser reaproveitado
+    return linhas
+
+
+def texto_de_faixa(img, bruto=False):
+    """Texto curto e nítido lido por OCR, ou "" se a imagem não parece um título.
+    bruto=True: todo o texto lido, sem filtros."""
+    linhas = ocr_linhas(img)
+    if not linhas:
+        return ""
+    if bruto:
+        return " ".join(t for t, _ in linhas)
+    pedacos = [t.strip() for t, s in linhas
+               if s >= NOTA_MIN_OCR and sum(c.isalpha() for c in t) >= 2]
+    # "CRIANDO H" + "HERÓIS E HEROÍNAS": letra solta repetida no início do pedaço seguinte
+    for k in range(len(pedacos) - 1):
+        m = re.search(r"\s(\w)$", pedacos[k])
+        if m and pedacos[k + 1].startswith(m.group(1)):
+            pedacos[k] = pedacos[k][:m.start()]
+    texto = " ".join(pedacos)
+    texto = re.sub(r"(?<=\s)0(?=\s)|^0(?=\s)", "O", texto)       # "PARA 0 OESTE" -> "PARA O OESTE"
+    if not texto or len(texto) > MAX_CARACTERES_FAIXA or len(pedacos) > 3:
+        return ""
+    if sum(c.isalpha() for c in texto) < 4 or re.search(r"[\"“”.!?,;]", texto):
+        return ""   # citações e frases não são títulos
+    return texto
+
+
+# ---------------------------------------------------------------------------
+# Leitura das figuras: OCR, modelo ou os dois (--imagens=auto|ocr|modelo)
+# ---------------------------------------------------------------------------
+# auto   : o OCR faz a triagem. Sem texto legível = desenho (sem consultar o modelo);
+#          com bastante texto = o modelo transcreve, e o OCR confere a transcrição.
+# ocr    : nunca consulta o modelo; imagens com texto são transcritas pelo OCR.
+# modelo : comportamento antigo, o modelo (via Docling) analisa todas as figuras.
+# Títulos sobre imagem (detectar_faixas) funcionam nos três modos.
+
+LEITURA_IMAGENS = "auto"
+MIN_LETRAS_TEXTO_OCR = 40      # menos letras legíveis que isso = desenho (placa, logotipo, assinatura)
+NOTA_MIN_TRIAGEM = 0.8
+MIN_CONFERENCIA_OCR = 0.5      # fração das palavras do OCR que devem estar na transcrição do modelo
+
+
+def _letras_ocr(linhas):
+    return sum(sum(c.isalpha() for c in t) for t, s in linhas if s >= NOTA_MIN_TRIAGEM)
+
+
+def _conferencia(ocr, transcricao):
+    """Fração das palavras (4+ letras) lidas pelo OCR que aparecem na transcrição."""
+    palavras = {normalizar(p) for t, s in ocr if s >= NOTA_MIN_TRIAGEM for p in t.split() if len(p) >= 4}
+    palavras.discard("")
+    if not palavras:
+        return 1.0
+    alvo = normalizar(transcricao)
+    return sum(1 for p in palavras if p in alvo) / len(palavras)
+
+
+def ler_imagem(img, estat, pagina=None, descricao_docling=""):
+    """Transcrição em Markdown, ou "DESENHO". Escolhe OCR e/ou modelo conforme LEITURA_IMAGENS."""
+    def modelo():
+        if descricao_docling:
+            return descricao_docling
+        try:
+            resp = consultar_ollama_imagem(img, PROMPT_TRIAGEM)
+            estat["consultas ao modelo"] = estat.get("consultas ao modelo", 0) + 1
+            return resp
+        except Exception as erro:
+            print(f"  Aviso: falha ao consultar o modelo (pág. PDF {pagina}): {erro}")
+            return ""
+
+    if LEITURA_IMAGENS == "modelo":
+        return modelo()
+    linhas = ocr_linhas(img)
+    if linhas is None:               # OCR não instalado: volta ao modelo
+        return modelo() if LEITURA_IMAGENS == "auto" else "DESENHO"
+    if _letras_ocr(linhas) < MIN_LETRAS_TEXTO_OCR:
+        estat["desenhos pelo OCR (sem modelo)"] = estat.get("desenhos pelo OCR (sem modelo)", 0) + 1
+        return "DESENHO"
+    if LEITURA_IMAGENS == "ocr":
+        estat["transcritas pelo OCR"] = estat.get("transcritas pelo OCR", 0) + 1
+        FAIXAS_RELATORIO.append(f"[REVISAR] Pág. PDF {pagina}: imagem transcrita só por OCR (confira acentos)")
+        return "\n\n".join(t.strip() for t, s in linhas if s >= NOTA_MIN_TRIAGEM)
+    resp = modelo()
+    if eh_transcricao_valida(resp):
+        nota = _conferencia(linhas, resp)
+        if nota < MIN_CONFERENCIA_OCR:
+            FAIXAS_RELATORIO.append(f"[REVISAR] Pág. PDF {pagina}: transcrição do modelo difere do OCR "
+                                    f"({nota:.0%} das palavras conferem): possível alucinação")
+    return resp
+
+
+def _texto_pdf_na_figura(reader, picture, doc):
+    """Linhas de texto real do PDF dentro da caixa da figura, em ordem de leitura."""
+    return [l["texto"] for l in _linhas_pdf_na_figura(reader, picture, doc)]
+
+
+def _linhas_pdf_na_figura(reader, picture, doc):
+    """[{texto, x, col, y_neg}] das linhas do PDF dentro da caixa da figura."""
+    try:
+        prov = picture.prov[0]
+        altura = doc.pages[prov.page_no].size.height
+        bb = prov.bbox.to_bottom_left_origin(page_height=altura)
+        pagina = reader.pages[prov.page_no - 1]
+    except Exception:
+        return []
+    caixa = (bb.l, bb.b, bb.r, bb.t)
+    meio = (bb.l + bb.r) / 2
+    try:
+        largura_pg = float(pagina.mediabox.width)
+    except Exception:
+        largura_pg = 0
+    linhas = {}
+
+    def visitor(texto, cm, tm, font_dict, font_size):
+        t = (texto or "").strip()
+        if not t:
+            return
+        x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+        y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+        if _dentro(x, y, caixa):
+            # caixa larga sobre duas colunas: lê a coluna da esquerda inteira antes da direita
+            col = 1 if largura_pg and caixa[2] - caixa[0] > 0.45 * largura_pg and x >= meio - 5 else 0
+            linhas.setdefault((col, -round(y)), []).append((x, t))
+
+    try:
+        pagina.extract_text(visitor_text=visitor)
+    except Exception:
+        return []
+    return [{"texto": " ".join(t for _, t in sorted(v)), "x": min(x for x, _ in v),
+             "col": col, "y_neg": y_neg} for (col, y_neg), v in sorted(linhas.items())]
+
+
+def _formatar_texto_real(linhas, repetidas=()):
+    """Junta as linhas do PDF em parágrafos: novo parágrafo no recuo da 1ª linha, num
+    salto vertical maior que o normal e em volta de títulos (linha curta em maiúsculas)."""
+    linhas = [l for l in linhas if re.search(r"[^\W\d_]", l["texto"])
+              and not any(_chave_repetida(l["texto"]) in c or c in _chave_repetida(l["texto"])
+                          for c in repetidas)]
+    if not linhas:
+        return ""
+    margem = {}
+    for l in linhas:
+        margem[l["col"]] = min(margem.get(l["col"], l["x"]), l["x"])
+    saltos = sorted(b["y_neg"] - a["y_neg"] for a, b in zip(linhas, linhas[1:])
+                    if a["col"] == b["col"] and b["y_neg"] > a["y_neg"])
+    normal = saltos[len(saltos) // 2] if saltos else 0
+
+    def eh_titulo(t):
+        letras = [c for c in t if c.isalpha()]
+        return len(t) <= 40 and bool(letras) and all(c.isupper() for c in letras) and not t.endswith(".")
+
+    blocos, atual, ant = [], [], None
+    for l in linhas:
+        t = l["texto"]
+        novo = (ant is None or eh_titulo(t) or eh_titulo(ant["texto"])
+                # recuo só conta depois de fim de frase: texto que contorna a arte muda de margem
+                or (l["x"] > margem[l["col"]] + 4 and re.search(r"[.!?:”\"]$", ant["texto"]))
+                or (l["col"] == ant["col"] and normal and l["y_neg"] - ant["y_neg"] > 1.6 * normal))
+        if novo and atual:
+            blocos.append(atual)
+            atual = []
+        atual.append(t)
+        ant = l
+    if atual:
+        blocos.append(atual)
+    saida = []
+    for b in blocos:
+        texto = " ".join(b)
+        texto = re.sub(r"(\w)- (\w)", lambda m: m.group(1) + m.group(2), texto)   # "dese- jar"
+        texto = re.sub(r"\s+", " ", texto).strip()
+        saida.append(f"## {texto}" if len(b) == 1 and eh_titulo(texto) else texto)
+    return "\n\n".join(saida)
+
+
+def detectar_faixas(imagens, doc, caminho_pdf=None):
+    """{índice da figura: (nível, título)} para as figuras que são faixas de título."""
+    marcadores = []
+    if caminho_pdf:
+        try:
+            marcadores = ler_marcadores(PdfReader(str(caminho_pdf)))
+        except Exception:
+            pass
+    reader = PdfReader(str(caminho_pdf)) if caminho_pdf else None
+    try:
+        repetidas = [c for _, c, _, _ in detectar_repetidos(reader)] if reader else []
+    except Exception:
+        repetidas = []
+    exportados = {}   # textos que o Docling já exportou, por página (não duplicar)
+    for item, _ in doc.iterate_items():
+        if getattr(item, "text", None) and item.prov:
+            exportados.setdefault(item.prov[0].page_no, set()).add(compacto(item.text))
+    cand, faixas, textos_reais = {}, {}, {}
+    for k, (picture, img, _h) in enumerate(imagens):
+        if img is None or min(img.size) < MIN_LADO_PX:
+            continue
+        # 1º: texto REAL do PDF dentro da figura (título em fonte decorativa sobre arte),
+        # sem cabeçalhos corridos, marcas d'água e números de página que caiam na caixa
+        reais = _texto_pdf_na_figura(reader, picture, doc) if reader else []
+        reais = [l for l in reais if re.search(r"[^\W\d_]", l)
+                 and not any(_chave_repetida(l) in c or c in _chave_repetida(l) for c in repetidas)]
+        letras = sum(c.isalpha() for l in reais for c in l)
+        if letras >= MIN_LETRAS_TEXTO_OCR:
+            # texto real que o Docling engoliu na figura (parágrafo, balão de fala):
+            # sai o texto do PDF, nunca uma transcrição da imagem
+            pagina = picture.prov[0].page_no
+            ja = sum(1 for l in reais if any(compacto(l) in e for e in exportados.get(pagina, ())))
+            if ja < 0.5 * len(reais):
+                faltam = [l for l in _linhas_pdf_na_figura(reader, picture, doc)
+                          if not any(compacto(l["texto"]) in e for e in exportados.get(pagina, ()))]
+                texto_real = _formatar_texto_real(faltam, repetidas)
+                if texto_real:
+                    textos_reais[k] = texto_real
+        if len(reais) > 5 or len(" ".join(reais)) > 2 * MAX_CARACTERES_FAIXA:
+            continue   # muito texto real sobre a imagem: quadro/balão, não título (e nada de OCR)
+        if len(reais) > 1:
+            # texto escondido sob a arte (ex.: cabeçalho coberto pela faixa): o OCR só
+            # confirma quais linhas reais estão visíveis; o título sai do texto do PDF
+            visivel = compacto(texto_de_faixa(img, bruto=True))
+            if visivel:
+                vistas = [l for l in reais if compacto(l) and compacto(l) in visivel]
+                reais = vistas or reais
+        if reais:
+            texto = re.sub(r"\s+", " ", " ".join(reais)).strip()
+            pagina = picture.prov[0].page_no
+            if (len(texto) <= MAX_CARACTERES_FAIXA and len(reais) <= 3
+                    and sum(c.isalpha() for c in texto) >= 3
+                    and not texto[0].islower() and not re.search(r"[.,;:!?\"”]$", texto)
+                    and compacto(texto) not in exportados.get(pagina, set())):
+                mk = next((m for m in marcadores if m["pagina_pdf"] in (pagina, pagina + 1)
+                           and parecido(texto, m["titulo"])), None)
+                nivel = mk["nivel"] if mk else (1 if _area_relativa(picture, doc) >= AREA_FAIXA_CAPITULO else 2)
+                faixas[k] = (nivel, texto)
+                textos_reais.pop(k, None)   # era só o título (o resto é texto escondido sob a arte)
+                FAIXAS_RELATORIO.append(f"Pág. PDF {pagina}: título sobre imagem, texto do PDF  "
+                                        f"'{'#' * nivel} {texto}'" + (f" (marcador '{mk['titulo']}')" if mk else ""))
+            continue   # há texto real: nunca usar OCR nesta figura
+        # 2º: imagem sem texto no PDF -> OCR
+        texto = texto_de_faixa(img)
+        if texto:
+            cand[k] = (img.size, texto)
+    for k, ((w, h), texto) in cand.items():
+        iguais = sum(1 for (w2, h2), _ in cand.values()
+                     if abs(w2 - w) <= TOLERANCIA_FAIXA * w and abs(h2 - h) <= TOLERANCIA_FAIXA * h)
+        picture = imagens[k][0]
+        try:
+            pagina = picture.prov[0].page_no
+        except Exception:
+            pagina = None
+        mk = next((m for m in marcadores
+                   if m["pagina_pdf"] in (pagina, (pagina or 0) + 1) and parecido(texto, m["titulo"])), None)
+        if iguais < MIN_REPETICOES_FAIXA and not mk:
+            continue
+        # sem marcador, só faixas largas viram título: placas ("WELCOME TO DODGE", 2:1) e
+        # logotipos quadrados (ferrovias do Livro de Regras) se repetem, mas não são títulos
+        if not mk and (w / h < PROPORCAO_MIN_FAIXA or texto[0].islower() or "-" in texto):
+            continue
+        nivel = mk["nivel"] if mk else (1 if _area_relativa(picture, doc) >= AREA_FAIXA_CAPITULO else 2)
+        faixas[k] = (nivel, texto)
+        origem = f"marcador '{mk['titulo']}'" if mk else f"modelo de faixa repetido {iguais}x"
+        FAIXAS_RELATORIO.append(f"Pág. PDF {pagina}: título desenhado lido por OCR  "
+                                f"'{'#' * nivel} {texto}' ({origem})")
+    for k, texto in textos_reais.items():
+        FAIXAS_RELATORIO.append(f"[REVISAR] Pág. PDF {imagens[k][0].prov[0].page_no}: texto do PDF "
+                                f"engolido por figura, recuperado (confira parágrafos): '{texto[:60]}...'")
+    return faixas, textos_reais
+
+
+def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None, caminho_pdf=None):
     embutidas = embutidas or {}
     """Decide, para cada imagem, entre: salvar o desenho, usar a transcrição
     ou ignorar (ornamento). Na dúvida, a imagem é mantida."""
     import hashlib
 
-    estat = {"salvas": 0, "transcritas": 0, "reconsultadas": 0, "ornamentos ignorados": 0,
+    estat = {"salvas": 0, "transcritas": 0, "ornamentos ignorados": 0,
              "duplicadas reaproveitadas": 0, "sem imagem": 0}
     transcricoes = {}
     por_hash = {}
@@ -843,10 +1198,21 @@ def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None):
         if h:
             por_hash.setdefault(h, {"n": 0, "arquivo": None})["n"] += 1
 
+    faixas, textos_reais = detectar_faixas(imagens, doc, caminho_pdf)
+
     for k, (picture, img, h) in enumerate(imagens):
         if img is None:
             picture.image = None
             estat["sem imagem"] += 1
+            continue
+        if k in faixas:
+            nivel, titulo = faixas[k]
+            _limpar_descricao(picture)
+            chave = f"__transcricao_{k:05d}__"
+            transcricoes[chave] = "#" * nivel + " " + titulo
+            picture.image = ImageRef(mimetype="image/png", dpi=144,
+                                     size={"width": img.size[0], "height": img.size[1]}, uri=Path(chave))
+            estat["títulos desenhados"] = estat.get("títulos desenhados", 0) + 1
             continue
         largura, altura = img.size
         if min(largura, altura) < MIN_LADO_PX or _area_relativa(picture, doc) < MIN_AREA_PAGINA:
@@ -854,15 +1220,15 @@ def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None):
             estat["ornamentos ignorados"] += 1
             continue
 
-        descricao = _descricao(picture)
-        if not descricao:
-            # o Docling não descreveu (imagem pequena demais para o limiar, timeout, erro)
-            try:
-                descricao = consultar_ollama_imagem(img, PROMPT_TRIAGEM)
-                estat["reconsultadas"] += 1
-            except Exception as erro:
-                print(f"  Aviso: falha ao consultar o modelo para a imagem {k + 1}: {erro}")
-                descricao = ""
+        try:
+            pagina_rel = picture.prov[0].page_no
+        except Exception:
+            pagina_rel = None
+        if k in textos_reais:
+            descricao = "DESENHO"          # o texto vem do PDF (abaixo); a imagem fica como arte
+            estat["texto real recuperado"] = estat.get("texto real recuperado", 0) + 1
+        else:
+            descricao = ler_imagem(img, estat, pagina_rel, _descricao(picture))
 
         _limpar_descricao(picture)   # a descrição não deve ir para a saída ("DESENHO" solto)
         eh_desenho = not eh_transcricao_valida(descricao)
@@ -886,9 +1252,14 @@ def tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas=None):
                 _para_png(img).save(pasta_imagens / nome, format="PNG")
                 info["arquivo"] = nome
                 estat["salvas"] += 1
+            uri = Path(f"{pasta_imagens.name}/{nome}")
+            if k in textos_reais:
+                chave = f"__transcricao_{k:05d}__"
+                link = urllib.parse.quote(uri.as_posix())
+                transcricoes[chave] = f"![Image]({link})\n\n{textos_reais[k]}"
+                uri = Path(chave)
             picture.image = ImageRef(mimetype="image/png", dpi=144,
-                                     size={"width": largura, "height": altura},
-                                     uri=Path(f"{pasta_imagens.name}/{nome}"))
+                                     size={"width": largura, "height": altura}, uri=uri)
         else:
             chave = f"__transcricao_{k:05d}__"
             transcricoes[chave] = descricao
@@ -1312,7 +1683,9 @@ def converter_pdf(caminho_pdf, pasta_saida, offset, intervalo=None, sufixo=""):
     opcoes.do_table_structure = True
     opcoes.table_structure_options.mode = TableFormerMode.ACCURATE  # tabelas sem bordas
     opcoes.table_structure_options.do_cell_matching = True
-    opcoes.do_picture_description = True
+    # só no modo "modelo" o Docling manda todas as figuras ao modelo; nos outros a
+    # triagem é feita por ler_imagem (OCR primeiro)
+    opcoes.do_picture_description = LEITURA_IMAGENS == "modelo"
     opcoes.generate_picture_images = True
     opcoes.generate_page_images = True
     opcoes.images_scale = 2.0
@@ -1337,7 +1710,7 @@ def converter_pdf(caminho_pdf, pasta_saida, offset, intervalo=None, sufixo=""):
 
     numeros = sorted(doc.pages.keys())
     embutidas = imagens_embutidas(caminho_pdf, numeros)
-    contador, transcricoes, estat = tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas)
+    contador, transcricoes, estat = tratar_ilustracoes(doc, pasta_imagens, ImageRef, embutidas, caminho_pdf)
     n_quadros = marcar_quadros(doc, caminho_pdf)
     if n_quadros:
         print(f"Quadros flutuantes detectados: {n_quadros} (marcados como callout; veja o relatório)")
@@ -1395,7 +1768,7 @@ def converter_pdf(caminho_pdf, pasta_saida, offset, intervalo=None, sufixo=""):
         bloco = bloco.strip()
         for img in extras.get(num_pagina, []):
             try:
-                resposta = consultar_ollama_imagem(img.convert("RGB"), PROMPT_TRIAGEM)
+                resposta = ler_imagem(img.convert("RGB"), estat, num_pagina)
             except Exception:
                 resposta = ""
             if eh_transcricao_valida(resposta):
@@ -1412,7 +1785,7 @@ def converter_pdf(caminho_pdf, pasta_saida, offset, intervalo=None, sufixo=""):
         # Página praticamente vazia: resgata pelo modelo de visão (como no original)
         if len(limpo) < 40 and "![" not in bloco and page.image and page.image.pil_image:
             print(f"Resgatando página {num_pagina} (livro p. {pagina_livro})...")
-            resposta = consultar_ollama_imagem(page.image.pil_image, PROMPT_TRIAGEM)
+            resposta = ler_imagem(page.image.pil_image, estat, num_pagina)
             prefixo = f"{limpo}\n\n" if limpo else ""
             if resposta.strip().upper() == "DESENHO":
                 contador += 1
@@ -1430,12 +1803,435 @@ def converter_pdf(caminho_pdf, pasta_saida, offset, intervalo=None, sufixo=""):
 
 
 # ---------------------------------------------------------------------------
+# Offset automático (--offset=auto)
+# ---------------------------------------------------------------------------
+
+def _amostra_de_paginas(n, quantidade=37):
+    """Páginas espalhadas pelo PDF (5% a 95%), sem as primeiras (capa, créditos)."""
+    return sorted({max(1, min(n, round(n * f / 40))) for f in range(2, 2 + quantidade)} - {0})
+
+
+def estimar_offset(reader, paginas=None):
+    """Offset = página do PDF - número impresso. Em cada página da amostra, as
+    linhas que são só um número de 1 a 3 dígitos votam em (página - número).
+    Retorna dict {offset, votos, amostras, divergentes: [(pág, offsets)]} ou None."""
+    from collections import Counter
+    n = len(reader.pages)
+    paginas = paginas or _amostra_de_paginas(n)
+    votos, por_pagina = Counter(), []
+    for p in paginas:
+        try:
+            texto = reader.pages[p - 1].extract_text() or ""
+        except Exception:
+            continue
+        numeros = {int(l) for l in (x.strip() for x in texto.splitlines()) if re.fullmatch(r"\d{1,3}", l)}
+        candidatos = {p - x for x in numeros if 0 <= p - x < 60}
+        votos.update(candidatos)
+        por_pagina.append((p, candidatos))
+    if not votos:
+        return None
+    offset, n_votos = votos.most_common(1)[0]
+    com_numero = [(p, c) for p, c in por_pagina if c]
+    # divergente: a página tem número, mas nenhum bate com o offset escolhido
+    divergentes = [(p, sorted(c)) for p, c in com_numero if offset not in c]
+    return {"offset": offset, "votos": n_votos, "amostras": len(com_numero), "divergentes": divergentes}
+
+
+# ---------------------------------------------------------------------------
+# Marcas d'água e cabeçalhos/rodapés corridos
+# ---------------------------------------------------------------------------
+
+MARCA_DAGUA_MIN = 0.80     # texto em 80%+ das páginas = marca d'água: sai de qualquer lugar da linha
+CABECALHO_MIN = 0.35       # linha em 35%+ das páginas = cabeçalho corrido: sai só se for a linha inteira
+# medido: cabeçalhos corridos 43-58% das páginas; marca d'água do Tormenta 20 100%;
+# perfis de criatura ("Atributos: Agilidade d6...") até 22%; "Habilidades Especiais:" 22%
+
+
+def _chave_repetida(linha):
+    return re.sub(r"\d+", "#", re.sub(r"\s+", " ", linha.strip().lower()))
+
+
+def _pode_ser_repetida(chave):
+    """Só textos que não são conteúdo comum de regras: nada de números puros,
+    dados (d6), rótulos ('Habilidades Especiais:') ou perfis ('Aparar: 5')."""
+    if len(chave) < 4 or not re.search(r"[a-zà-ú]", chave):
+        return False
+    if re.search(r"\bd#|:\s*#|:$", chave):
+        return False
+    return True
+
+
+def detectar_repetidos(reader):
+    """Textos curtos que se repetem em muitas páginas do PDF (amostra).
+    Retorna [(texto_original, chave, fração, tipo)] com tipo 'marca' ou 'cabecalho'."""
+    from collections import Counter
+    n = len(reader.pages)
+    if n < 10:
+        return []
+    amostra = _amostra_de_paginas(n, 60) if n > 60 else list(range(1, n + 1))
+    contagem, original, alturas = Counter(), {}, {}
+    for p in amostra:
+        chaves = {}
+        for l, y in _linhas_com_posicao(reader.pages[p - 1]):
+            if 4 <= len(l) <= 80:
+                c = _chave_repetida(l)
+                chaves.setdefault(c, round(y / ALTURA_CABECALHO))
+                original.setdefault(c, l)
+        contagem.update(chaves.keys())
+        for c, faixa in chaves.items():
+            alturas.setdefault(c, Counter())[faixa] += 1
+    achados = []
+    for chave, k in contagem.most_common():
+        fracao = k / len(amostra)
+        if fracao < CABECALHO_MIN:
+            break
+        if not _pode_ser_repetida(chave):
+            continue
+        if fracao >= MARCA_DAGUA_MIN:
+            achados.append((original[chave], chave, fracao, "marca"))
+        elif alturas[chave].most_common(1)[0][1] >= 0.8 * k:
+            # cabeçalho corrido fica sempre na mesma altura (topo, rodapé ou girado na
+            # lateral); repetido em alturas variadas é conteúdo (ex.: rótulo "REFERÊNCIA"
+            # das notas laterais do Numenera, 51% das páginas)
+            achados.append((original[chave], chave, fracao, "cabecalho"))
+    return achados
+
+
+ALTURA_CABECALHO = 0.02   # tolerância de altura (fração da página) para "mesmo lugar em toda página"
+
+
+def _linhas_com_posicao(pagina):
+    """[(texto, y relativo 0=base..1=topo)]: trechos do pypdf agrupados pela
+    linha de base. Sem posição legível, cai para extract_text (y=None)."""
+    trechos = []
+
+    def visitor(texto, cm, tm, font_dict, font_size):
+        if (texto or "").strip():
+            y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+            trechos.append((texto, y))
+
+    try:
+        pagina.extract_text(visitor_text=visitor)
+        altura = float(pagina.mediabox.height) or 1
+    except Exception:
+        return []
+    linhas = {}
+    for texto, y in trechos:
+        for parte in texto.split("\n"):
+            linhas.setdefault(round(y), []).append(parte)
+    saida = []
+    for y, partes in linhas.items():
+        t = re.sub(r"\s+", " ", "".join(partes)).strip()
+        if t:
+            saida.append((t, y / altura))
+    return saida
+
+
+def _mascarar(texto):
+    """Para o relatório: e-mails viram <e-mail> (marcas d'água trazem dados do comprador)."""
+    return re.sub(r"[\w.%+-]+@[\w.-]+", "<e-mail>", texto)
+
+
+def remover_repetidos(paginas, repetidos, rel):
+    """Remove marcas d'água (de qualquer ponto da linha) e cabeçalhos corridos
+    (só a linha inteira, nunca títulos). Registra no relatório quantas vezes."""
+    if not repetidos:
+        return
+    marcas = [r for r in repetidos if r[3] == "marca"]
+    cabecalhos = {r[1]: r for r in repetidos if r[3] == "cabecalho"}
+    # marca d'água: casa com espaços flexíveis e sem diferenciar maiúsculas
+    padroes = [(r, re.compile(r"\s*".join(re.escape(c) for c in r[0].replace(" ", "")), re.I)) for r in marcas]
+    removidas, titulos = {}, {}
+    for pagina_pdf, linhas in paginas:
+        novas = []
+        for k, linha in enumerate(linhas):
+            seguinte = next((l.strip() for l in linhas[k + 1:] if l.strip()), "")
+            atual = linha
+            for r, padrao in padroes:
+                if padrao.search(atual):
+                    atual = padrao.sub(" ", atual)
+                    removidas[r[0]] = removidas.get(r[0], 0) + 1
+            if atual is not linha:
+                atual = re.sub(r"(?<=\S) {2,}", " ", atual).rstrip()
+                if re.fullmatch(r"\s*(#+|[-*>]|\|?[\s|]*)\s*", atual):
+                    continue                  # sobrou só a marcação (ex.: "## ")
+                atual = re.sub(r"^(#+|[-*]|>)\s{2,}", r"\1 ", atual)
+            chave = _chave_repetida(re.sub(r"^\*\*(.*)\*\*$", r"\1", atual.strip()))
+            if chave in cabecalhos:
+                # título, ou linha logo antes de um título (abertura de capítulo: "CAPÍTULO 3" + "# Magia")
+                if RE_TITULO.match(atual.strip()) or RE_TITULO.match(seguinte):
+                    titulos.setdefault(cabecalhos[chave][0], []).append(pagina_pdf)
+                else:
+                    removidas[cabecalhos[chave][0]] = removidas.get(cabecalhos[chave][0], 0) + 1
+                    continue
+            novas.append(atual)
+        linhas[:] = novas
+    for texto, n in removidas.items():
+        r = next(x for x in repetidos if x[0] == texto)
+        if r[3] == "marca":   # costuma trazer nome/e-mail do comprador: não repete o texto
+            mostra = f"oculto, {len(texto)} caracteres"
+            rel.append(f"[REVISAR] marca d'água removida {n}x (em {r[2]:.0%} das páginas do PDF): '{mostra}'")
+        else:
+            rel.append(f"[REVISAR] cabeçalho/rodapé corrido removido {n}x (em {r[2]:.0%} das páginas do PDF): "
+                       f"'{_mascarar(texto)[:70]}'")
+    for texto, pags in titulos.items():
+        rel.append(f"[REVISAR] título igual a um cabeçalho corrido mantido (págs. PDF "
+                   f"{', '.join(map(str, pags[:8]))}): '{_mascarar(texto)[:70]}'")
+
+
+# ---------------------------------------------------------------------------
+# Deslocamento de quadros flutuantes (consulta ao modelo)
+# ---------------------------------------------------------------------------
+
+PROMPT_CONTINUIDADE = (
+    "Num livro, um quadro lateral interrompeu o texto principal. Abaixo estão o FIM de um "
+    "parágrafo e o INÍCIO do texto que vem depois do quadro.\n\n"
+    "FIM: «{a}»\n\nINÍCIO: «{b}»\n\n"
+    "O INÍCIO é a continuação direta da mesma frase do FIM (a frase foi partida ao meio)? "
+    "Responda apenas SIM ou NAO."
+)
+MAX_CONSULTAS_QUADROS = 40   # limite de consultas ao modelo por conversão (Ollama com paralelismo 1)
+
+
+def _eh_texto_corrido(bloco):
+    b = bloco.strip()
+    return bool(b) and not (b.startswith(("#", ">", "|", "!", "<!--", "`📄", "- ", "* ")) or RE_MARCADOR.match(b))
+
+
+def candidatos_a_mover(blocos):
+    """Índices (i_a, i_callouts, i_b): parágrafo A sem pontuação final, um ou mais
+    callouts (e marcadores de página) e um parágrafo B que começa com minúscula."""
+    achados = []
+    for i, bloco in enumerate(blocos):
+        if not bloco.startswith("> [!note]") or i == 0 or blocos[i - 1].startswith("> [!note]"):
+            continue
+        a = blocos[i - 1]
+        j = i
+        while j < len(blocos) and (blocos[j].startswith("> [!note]") or RE_MARCADOR.match(blocos[j].strip())):
+            j += 1
+        if j >= len(blocos):
+            continue
+        b = blocos[j]
+        if not (_eh_texto_corrido(a) and _eh_texto_corrido(b)):
+            continue
+        if re.search(r"[.!?:;…\"”»)\]*]\s*$", a.strip()):
+            continue
+        if not re.match(r"^[a-zà-ÿ(,]", b.strip()):
+            continue
+        achados.append((i - 1, list(range(i, j)), j))
+    return achados
+
+
+def mover_quadros(md, rel, consultar=None):
+    """Quando um quadro partiu uma frase do texto principal (A sem ponto final,
+    B começando com minúscula), pergunta ao modelo se A+B é uma frase contínua.
+    SIM: une A+B e põe o(s) quadro(s) logo depois. NAO ou dúvida: não mexe."""
+    consultar = consultar or consultar_ollama_texto
+    blocos = re.split(r"\n{2,}", md)
+    candidatos = candidatos_a_mover(blocos)
+    if not candidatos:
+        return md
+    unir, consultas = {}, 0
+    for ia, meio, ib in candidatos:
+        if consultas >= MAX_CONSULTAS_QUADROS:
+            rel.append(f"Limite de {MAX_CONSULTAS_QUADROS} consultas para mover quadros atingido; restantes não avaliados.")
+            break
+        a, b = blocos[ia].strip(), blocos[ib].strip()
+        consultas += 1
+        try:
+            resposta = consultar(PROMPT_CONTINUIDADE.format(a=a[-300:], b=b[:300]))
+        except Exception as erro:
+            rel.append(f"Quadro não movido (Ollama falhou: {erro}): '{b[:50]}…'")
+            continue
+        r = unicodedata.normalize("NFKD", resposta).encode("ascii", "ignore").decode().strip().upper()
+        if re.match(r"^SIM\b", r):
+            unir[ia] = (meio, ib)
+            rel.append(f"[REVISAR] quadro movido para depois da frase que ele partia: "
+                       f"'…{a[-40:]}' + '{b[:40]}…'")
+        else:
+            rel.append(f"Quadro mantido (modelo respondeu '{resposta[:20]}'): '…{a[-40:]}' / '{b[:40]}…'")
+    if not unir:
+        return md
+    saida, pular = [], set()
+    for i, bloco in enumerate(blocos):
+        if i in pular:
+            continue
+        if i in unir:
+            meio, ib = unir[i]
+            a, b = bloco.rstrip(), blocos[ib].strip()
+            junto = a[:-1] + b if re.search(r"[a-zà-ÿ]-$", a) else f"{a} {b}"
+            saida.append(junto)
+            saida += [blocos[k] for k in meio]
+            pular.update(meio)
+            pular.add(ib)
+            continue
+        saida.append(bloco)
+    return "\n\n".join(saida)
+
+
+# ---------------------------------------------------------------------------
+# Modo perfil (--perfil): levantamento rápido do PDF, só com pypdf
+# ---------------------------------------------------------------------------
+
+def perfil(caminho_pdf):
+    """Resumo do PDF para decidir os parâmetros da conversão. Retorna o texto."""
+    from collections import Counter
+    reader = PdfReader(str(caminho_pdf))
+    n = len(reader.pages)
+    out = [f"Perfil de: {caminho_pdf.name}",
+           f"Páginas: {n}   Tamanho: {caminho_pdf.stat().st_size / 1e6:.1f} MB", ""]
+
+    # Marcadores
+    marcadores = ler_marcadores(reader)
+    if marcadores:
+        niveis = Counter(m["nivel"] for m in marcadores)
+        laterais = sum(m["lateral"] for m in marcadores)
+        out.append(f"Marcadores: {len(marcadores)} (por nível: "
+                   + ", ".join(f"{'#' * k}={v}" for k, v in sorted(niveis.items()))
+                   + f"); entre colchetes (quadros): {laterais}")
+        out.append("  Amostra da árvore:")
+        vistos = Counter()
+        for m in marcadores:
+            if vistos[m["nivel"]] < (6 if m["nivel"] <= 2 else 3):
+                vistos[m["nivel"]] += 1
+                out.append(f"    {'  ' * (m['nivel'] - 1)}{'#' * m['nivel']} {m['titulo'][:60]}  (PDF {m['pagina_pdf']})")
+    else:
+        out.append("Marcadores: nenhum (níveis de título virão do tamanho da fonte)")
+    out.append("")
+
+    # Offset
+    est = estimar_offset(reader)
+    if est:
+        estavel = "estável" if not est["divergentes"] else f"{len(est['divergentes'])} página(s) divergente(s)"
+        out.append(f"Offset estimado: {est['offset']} ({est['votos']} de {est['amostras']} páginas com número; {estavel})")
+        for p, c in est["divergentes"][:8]:
+            out.append(f"    PDF {p}: números indicam offset {c}")
+    else:
+        out.append("Offset estimado: não encontrado (sem números de página no texto); informe à mão")
+        est = {"offset": 0}
+    out.append("")
+
+    # Fontes (amostra): corpo = tamanho/família com mais caracteres
+    por_tamanho, por_familia, maiores = Counter(), Counter(), Counter()
+    amostra = _amostra_de_paginas(n, 30)
+    for p in amostra:
+        trechos = []
+
+        def visitor(texto, cm, tm, font_dict, font_size):
+            t = (texto or "").strip()
+            if not t or not font_size:
+                return
+            escala = (tm[2] ** 2 + tm[3] ** 2) ** 0.5 * ((cm[2] ** 2 + cm[3] ** 2) ** 0.5 or 1)
+            fam = _familia((font_dict or {}).get("/BaseFont", "?"))
+            trechos.append((t, round(font_size * (escala or 1), 1), fam))
+
+        try:
+            reader.pages[p - 1].extract_text(visitor_text=visitor)
+        except Exception:
+            continue
+        for t, tam, fam in trechos:
+            por_tamanho[tam] += len(t)
+            por_familia[fam] += len(t)
+            if len(t) <= 60:
+                maiores[(tam, fam)] += 1
+    if por_tamanho:
+        corpo = por_tamanho.most_common(1)[0][0]
+        out.append(f"Fonte do corpo: {corpo} pt, família '{por_familia.most_common(1)[0][0]}'")
+        out.append("Famílias (por caracteres): " + ", ".join(f"{f} {k}" for f, k in por_familia.most_common(6)))
+        cand = sorted(((tam, fam, k) for (tam, fam), k in maiores.items() if tam > corpo * 1.15 and k >= 3),
+                      reverse=True)[:8]
+        if cand:
+            out.append("Tamanhos maiores que o corpo (candidatos a título; trechos curtos na amostra):")
+            for tam, fam, k in cand:
+                out.append(f"    {tam} pt  {fam}  ({k}x)")
+    out.append("")
+
+    # Imagens e páginas sem texto (amostra)
+    sem_texto, com_fundo, n_imgs = [], [], 0
+    for p in amostra:
+        pagina = reader.pages[p - 1]
+        try:
+            texto = pagina.extract_text() or ""
+        except Exception:
+            texto = ""
+        if len(texto.strip()) < 40:
+            sem_texto.append(p)
+        pw, ph = float(pagina.mediabox.width), float(pagina.mediabox.height)
+        caixas = []
+
+        def antes(op, args, cm, tm):
+            if op == b"Do" and args and str(args[0]).startswith("/Im"):
+                caixas.append(abs(cm[0] * cm[3] - cm[1] * cm[2]))
+
+        try:
+            pagina.extract_text(visitor_operand_before=antes)
+        except Exception:
+            pass
+        n_imgs += len(caixas)
+        if any(a >= 0.9 * pw * ph for a in caixas):
+            com_fundo.append(p)
+    out.append(f"Imagens (amostra de {len(amostra)} páginas): {n_imgs} desenhadas "
+               f"(~{n_imgs / max(1, len(amostra)):.1f} por página); fundo de página inteira em "
+               f"{len(com_fundo)}; páginas quase sem texto: {len(sem_texto)}"
+               + (f" (PDF {', '.join(map(str, sem_texto[:10]))})" if sem_texto else ""))
+    out.append("")
+
+    # Repetições
+    repetidos = detectar_repetidos(reader)
+    if repetidos:
+        out.append("Textos repetidos em muitas páginas (serão removidos na conversão):")
+        for texto, _, fracao, tipo in repetidos[:10]:
+            mostra = (f"oculto, {len(texto)} caracteres" if tipo == "marca"
+                      else _mascarar(texto)[:60])
+            out.append(f"    {fracao:.0%}  {'marca d’água' if tipo == 'marca' else 'cabeçalho corrido'}: '{mostra}'")
+    else:
+        out.append("Textos repetidos em muitas páginas: nenhum")
+    out.append("")
+
+    # Sugestão de comando e de trechos para teste
+    opcoes = "" if marcadores else "  (sem marcadores: confira os níveis; ajuste --limiar-fonte se preciso)"
+    out.append("Comando sugerido:")
+    out.append(f'    python converter_v2.py "{caminho_pdf.name}" PASTA_SAIDA {est["offset"]}{opcoes}')
+    sugestoes = []
+    meio = n // 2
+    for ini in (max(1, n // 10), max(1, meio - 3)):
+        sugestoes.append(f"--paginas={ini}-{min(n, ini + 7)}")
+    if marcadores and any(m["lateral"] for m in marcadores):
+        p = next(m["pagina_pdf"] for m in marcadores if m["lateral"])
+        sugestoes.append(f"--paginas={max(1, p - 1)}-{min(n, p + 2)}  (tem quadro)")
+    out.append("Trechos para teste rápido: " + "; ".join(sugestoes))
+    return "\n".join(out)
+
+
+def carregar_config(caminho):
+    """--config=arquivo.json: substitui limites do script, ex.
+    {"MIN_CARACTERES_QUADRO": 200, "SEMELHANCA_MINIMA": 0.5}. Só aceita
+    constantes existentes, numéricas, em MAIÚSCULAS."""
+    dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    g = globals()
+    for nome, valor in dados.items():
+        if not (nome.isupper() and nome in g and isinstance(g[nome], (int, float))
+                and not isinstance(g[nome], bool) and isinstance(valor, (int, float))):
+            print(f"Erro: '{nome}' não é um limite configurável (veja CONVERTER_V2.md).")
+            sys.exit(1)
+        g[nome] = type(g[nome])(valor) if isinstance(g[nome], float) else int(valor)
+        print(f"Config: {nome} = {g[nome]}")
+
+
+# ---------------------------------------------------------------------------
 # Linha de comando
 # ---------------------------------------------------------------------------
 
 def main():
     args = sys.argv[1:]
-    global LIMIAR_FONTE, MODELO
+    global LIMIAR_FONTE, MODELO, LEITURA_IMAGENS
+    for a in args:
+        if a.startswith("--imagens="):
+            LEITURA_IMAGENS = a.split("=", 1)[1].strip().lower()
+            if LEITURA_IMAGENS not in ("auto", "ocr", "modelo"):
+                print("Erro: --imagens deve ser auto, ocr ou modelo.")
+                sys.exit(1)
+    args = [a for a in args if not a.startswith("--imagens=")]
     sem_marcadores = "--sem-marcadores" in args
     for a in args:
         if a.startswith("--modelo="):
@@ -1445,16 +2241,50 @@ def main():
         if a.startswith("--limiar-fonte="):
             LIMIAR_FONTE = float(a.split("=", 1)[1].rstrip("%")) / (100 if a.endswith("%") else 1)
     args = [a for a in args if a != "--sem-marcadores" and not a.startswith("--limiar-fonte=")]
+    manter_repetidos = "--manter-repetidos" in args
+    mover = "--sem-mover-quadros" not in args
+    for a in args:
+        if a.startswith("--config="):
+            carregar_config(a.split("=", 1)[1])
+    args = [a for a in args if a not in ("--manter-repetidos", "--sem-mover-quadros")
+            and not a.startswith("--config=")]
     if not args:
         print(__doc__)
         sys.exit(1)
+
+    if args[0] == "--perfil":
+        if len(args) < 2 or not Path(args[1]).is_file():
+            print('Uso: python converter_v2.py --perfil "livro.pdf" [--salvar]')
+            sys.exit(1)
+        caminho_pdf = Path(args[1]).resolve()
+        texto = perfil(caminho_pdf)
+        print(texto)
+        if "--salvar" in args:
+            destino = Path(args[args.index("--salvar") + 1]) if args.index("--salvar") + 1 < len(args) \
+                else caminho_pdf.parent
+            arquivo = (destino if destino.is_dir() else destino.parent) / f"{caminho_pdf.stem}.perfil.txt"
+            arquivo.write_text(texto + "\n", encoding="utf-8")
+            print(f"\nPerfil salvo em: {arquivo}")
+        return
+
+    def resolver_offset(valor, caminho_pdf):
+        if valor != "auto":
+            return int(valor)
+        est = estimar_offset(PdfReader(str(caminho_pdf)))
+        if not est:
+            print("Erro: offset automático não encontrou números de página; informe o offset à mão.")
+            sys.exit(1)
+        print(f"Offset automático: {est['offset']} ({est['votos']} de {est['amostras']} páginas com número)")
+        for p, c in est["divergentes"][:5]:
+            print(f"Aviso: na página {p} do PDF os números indicam offset {c}; confira com --perfil.")
+        return est["offset"]
 
     if args[0] == "--so-pos":
         if len(args) < 3:
             print('Uso: python converter_v2.py --so-pos "livro.md" "livro.pdf" [offset]')
             sys.exit(1)
         caminho_md, caminho_pdf = Path(args[1]).resolve(), Path(args[2]).resolve()
-        offset = int(args[3]) if len(args) > 3 else 0
+        offset = resolver_offset(args[3].replace("--offset=", ""), caminho_pdf) if len(args) > 3 else 0
         md = caminho_md.read_text(encoding="utf-8")
         arquivo_saida = caminho_md.with_name(caminho_md.stem + ".pos.md")
     else:
@@ -1467,12 +2297,14 @@ def main():
             if arg.startswith("--paginas="):
                 a, _, b = arg.split("=", 1)[1].partition("-")
                 intervalo = (int(a), int(b or a))
-            elif arg.lstrip("-").isdigit():
-                offset = int(arg)
+            elif arg.lstrip("-").isdigit() or arg in ("auto", "--offset=auto") or arg.startswith("--offset="):
+                offset = resolver_offset(arg.replace("--offset=", ""), caminho_pdf)
             else:
                 pasta_saida = Path(arg).resolve()
                 pasta_saida.mkdir(parents=True, exist_ok=True)
-        verificar_modelo()
+        if LEITURA_IMAGENS != "ocr":
+            verificar_modelo()
+        print(f"Leitura das imagens: {LEITURA_IMAGENS}")
         sufixo = f".p{intervalo[0]}-{intervalo[1]}" if intervalo else ""
         md, contador, pasta_imagens = converter_pdf(caminho_pdf, pasta_saida, offset, intervalo, sufixo)
         arquivo_saida = pasta_saida / f"{caminho_pdf.stem}{sufixo}.md"
@@ -1480,9 +2312,15 @@ def main():
             print(f"{contador} ilustrações salvas em: {pasta_imagens}")
 
     print("Pós-processando (títulos, tabelas, hifenização)...")
-    md, relatorio = pos_processar(md, caminho_pdf, offset, sem_marcadores)
+    md, relatorio = pos_processar(md, caminho_pdf, offset, sem_marcadores, manter_repetidos)
     md = aplicar_callouts(md)
-    relatorio += QUADROS_RELATORIO
+    if mover and LEITURA_IMAGENS != "ocr" and args[0] != "--so-pos" and "> [!note]" in md:
+        print("Verificando quadros que partem frases (consulta ao modelo)...")
+        try:   # etapa opcional: um erro aqui não pode perder horas de conversão
+            md = mover_quadros(md, relatorio)
+        except Exception as erro:
+            print(f"Aviso: deslocamento de quadros falhou ({erro}); quadros mantidos no lugar.")
+    relatorio += QUADROS_RELATORIO + FAIXAS_RELATORIO
     relatorio = [RE_MARCA_QUADRO.sub("", r) for r in relatorio]
     arquivo_saida.write_text(md, encoding="utf-8")
     arquivo_rel = arquivo_saida.with_suffix(".relatorio.txt")

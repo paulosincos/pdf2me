@@ -21,10 +21,11 @@ Arquivos:
 | `converter_v2.py` | Script atual. Toda a evolução acontece aqui |
 | `CONVERTER_V2.md` | Guia de manutenção: fluxo, regras, limites (com os valores medidos), livros de teste, como testar, limitações |
 | `PENDENCIAS.md` | Ideias combinadas e problemas conhecidos, para implementar depois |
+| `PLANO_TRADUCAO.md` | Plano (não iniciado) dos scripts de dicionário oficial e tradução de Markdown com o modelo local |
 | `testes/regressao.py` | Regressão rápida (segundos): `--so-pos` nos Markdowns de `testes/referencia/` e compara contagens |
 | `testes/trechos.py` | Conversão real dos trechos de teste (minutos), com o resultado esperado de cada um |
 | `testes/referencia/` | Saídas da conversão original de 4 livros (entrada da regressão). Texto integral de livros: não publicar |
-| `pdf2md.bat` | Atalho que ainda chama o `converter.py` antigo |
+| `pdf2md.bat` | Atalho que chama o `converter_v2.py` |
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido (hierarquia de títulos, capitalização, links de página, revisão). Complementam o script; não são usados por ele |
 | `*.md` / `*_imagens/` na raiz | Saídas antigas do `converter.py`; servem de comparação antes × depois |
 
@@ -34,15 +35,28 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 ## Estado atual (última sessão: 2026-11-28)
 
 - `converter_v2.py` implementado e testado em trechos de 6 livros de 3
-  editoras (Deadlands/Savage Worlds, Tormenta 20, Numenera). Nenhuma conversão
-  de livro inteiro foi feita ainda com ele.
+  editoras (Deadlands/Savage Worlds, Tormenta 20, Numenera). Em 2026-11-28
+  ganhou offset automático, modo perfil, remoção de marca d'água/cabeçalho
+  corrido, deslocamento de quadros pelo modelo, novas tentativas no Ollama e
+  `--config`; e foram feitas as primeiras conversões completas (Compêndio,
+  Livro de Regras, Savage Worlds) em `saida_livros/`.
+- `saida_livros/` também tem as ferramentas usadas para conferir as notas de
+  `Regras/` do vault contra os livros: `conferir_notas.py` (alinha nota × seção
+  do livro, lista sobra/falta/campos/página), `ver.py` (nota e seção lado a
+  lado) e `pdfgrep.py` (busca no texto do PDF; cache `_texto_*.txt`). Os
+  `_texto_*.txt` e os `.md` convertidos são texto integral dos livros: não
+  publicar.
 - `converter_v2.py`, `CONVERTER_V2.md`, `PENDENCIAS.md`, `AGENTS.md`,
-  `CLAUDE.md` e `testes/` **não estão commitados**. Commit só quando o usuário
-  pedir; perguntar antes se `testes/referencia/` (texto integral de livros)
-  deve entrar no git ou no `.gitignore`.
+  `CLAUDE.md`, `testes/` e `saida_livros/` **não estão commitados**. Commit só
+  quando o usuário pedir; perguntar antes se `testes/referencia/` e
+  `saida_livros/` (texto integral de livros) devem entrar no git ou no
+  `.gitignore`.
 - Regressão rápida passando com: Savage Worlds 905/77, Livro de Regras 490/60,
-  Compêndio 230/13, Hell on the High Plains 463/51 (alterações/`[REVISAR]`).
-- O `pdf2md.bat` não foi apontado para o v2 (o usuário ainda não decidiu).
+  Compêndio 230/13, Hell on the High Plains 464/52 (alterações/`[REVISAR]`).
+- O `pdf2md.bat` já chama o `converter_v2.py`.
+- Em 2026-11-28 também: títulos sobre imagem, recuperação do texto do PDF engolido
+  por figuras, `--imagens=auto|ocr|modelo` (OCR com rapidocr + onnxruntime no venv)
+  e plano de tradução em `PLANO_TRADUCAO.md`.
 
 ## Como o usuário prefere trabalhar
 
@@ -87,6 +101,5 @@ não neste projeto. Ver a tabela de livros de teste em `CONVERTER_V2.md` §5.
 1. Ler `CONVERTER_V2.md` e `PENDENCIAS.md`.
 2. Rodar `.\venv\Scripts\python.exe testes\regressao.py` para confirmar que
    tudo compila e que as contagens batem antes de mudar qualquer coisa.
-3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher. Sugestão de
-   ordem (de menor risco e maior ganho): modo perfil + offset automático →
-   remoção de marca d'água → deslocamento de quadros com o modelo.
+3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher (ordem
+   sugerida no topo daquele arquivo).

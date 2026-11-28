@@ -14,8 +14,10 @@ Pendências e ideias para o futuro: [PENDENCIAS.md](PENDENCIAS.md).
 ```shell
 py install 3.12
 py -3.12 -m venv venv
-.\venv\Scripts\python.exe -m pip install docling pypdf
+.\venv\Scripts\python.exe -m pip install docling pypdf rapidocr onnxruntime
 ```
+
+- **rapidocr + onnxruntime** (opcionais): OCR de títulos desenhados como imagem (§4.14).
 
 - **Docling**: conversão do PDF (layout, texto, tabelas, figuras). Testado com
   docling 2.150.1 / docling-core 2.107.0.
@@ -40,6 +42,12 @@ vazias e as imagens se perdem em silêncio).
 
 # só o pós-processamento sobre um Markdown já convertido (não usa Docling nem Ollama)
 .\venv\Scripts\python.exe converter_v2.py --so-pos "livro.md" "livro.pdf" OFFSET
+
+# perfil do PDF (segundos, só pypdf): marcadores, offset, fontes, imagens, repetições
+.\venv\Scripts\python.exe converter_v2.py --perfil "livro.pdf" [--salvar [pasta]]
+
+# offset descoberto sozinho
+.\venv\Scripts\python.exe converter_v2.py "livro.pdf" [pasta_saida] auto
 ```
 
 | Opção | Efeito |
@@ -50,6 +58,11 @@ vazias e as imagens se perdem em silêncio).
 | `--sem-marcadores` | ignora os marcadores do PDF e usa só o tamanho da fonte (útil para testar o modo de PDFs sem marcadores) |
 | `--limiar-fonte=3.5%` | fração mínima de títulos para um tamanho de fonte ganhar nível próprio (ver §4.3) |
 | `--so-pos` | grava `<nome>.pos.md`, sem alterar o original. **Não** detecta quadros nem trata imagens (isso precisa do documento do Docling) |
+| `auto` / `--offset=auto` | no lugar do OFFSET: estima pelo número impresso nas páginas (§4.9). Também vale com `--so-pos` |
+| `--perfil` | não converte; imprime o levantamento do PDF (§4.11). `--salvar [pasta]` grava `<nome>.perfil.txt` |
+| `--manter-repetidos` | não remove marcas d'água nem cabeçalhos corridos (§4.10) |
+| `--sem-mover-quadros` | não consulta o modelo para mover quadros que partem frases (§4.12) |
+| `--config=arquivo.json` | substitui limites numéricos do script, ex. `{"MIN_CARACTERES_QUADRO": 200}`. Só aceita constantes numéricas existentes em MAIÚSCULAS; nome errado = erro |
 
 Saídas:
 
@@ -58,13 +71,14 @@ Saídas:
 - `<nome>.relatorio.txt` — tudo o que o pós-processamento alterou. Linhas com
   `[REVISAR]` são decisões incertas que valem conferência no PDF.
 
-Como descobrir o offset à mão (até existir o `--offset=auto`): abrir algumas
-páginas espalhadas do PDF, achar o número impresso no rodapé/cabeçalho e
-calcular a diferença; ela deve ser a mesma em todo o livro.
+Offset: use `auto` ou rode `--perfil` antes (mostra o offset estimado e as
+páginas divergentes). À mão: abrir páginas espalhadas do PDF, achar o número
+impresso e calcular a diferença.
 
 ## 3. Fluxo (ordem das etapas)
 
-`main()` → `converter_pdf()` → `pos_processar()` → `aplicar_callouts()` → grava.
+`main()` → `converter_pdf()` → `pos_processar()` → `aplicar_callouts()` →
+`mover_quadros()` (só na conversão) → grava.
 
 **Em `converter_pdf()`** (precisa do Docling):
 
@@ -86,6 +100,9 @@ calcular a diferença; ela deve ser a mesma em todo o livro.
 **Em `pos_processar()`** (também roda com `--so-pos`):
 
 1. `ler_marcadores()` + `Fontes` — marcadores e tamanhos de fonte.
+   Logo depois, `remover_repetidos(detectar_repetidos())` — marcas d'água e
+   cabeçalhos corridos (§4.10), antes dos títulos porque a marca d'água pode
+   vir grudada num título.
 2. `corrigir_titulos()` — nível de cada título (§4.1–4.3).
 3. `inserir_titulos_ausentes()` — títulos dos marcadores que o Docling perdeu.
 4. `reconstruir_tabelas()` — tabelas de rolagem que viraram listas (§4.7).
@@ -96,7 +113,8 @@ calcular a diferença; ela deve ser a mesma em todo o livro.
 **Por último**, `aplicar_callouts()` transforma os blocos marcados `⟦Qn⟧` em
 callouts `> [!note] Título`. Tem de ser **depois** do pós-processamento: ele
 ignora linhas que começam com `>`, e os títulos/tabelas de dentro dos quadros
-precisam ser corrigidos antes.
+precisam ser corrigidos antes. Depois dele, `mover_quadros()` (§4.12), que
+precisa dos callouts já montados.
 
 ## 4. Regras e limites
 
@@ -251,6 +269,148 @@ detecção de títulos e tabelas); `normalizar`, `eh_rotulo`, `eh_falso_titulo` 
 
 "deser-" + "tam" entre parágrafos/itens, e "bra- vamente" dentro da linha.
 
+### 4.9 Offset automático (`estimar_offset`, `_amostra_de_paginas`)
+
+- Amostra de ~37 páginas entre 5% e 95% do PDF. Em cada uma, as linhas do
+  `extract_text` que são só um número de 1 a 3 dígitos votam em
+  `página do PDF − número` (só diferenças de 0 a 59).
+- Offset = diferença mais votada. "Divergente" = página com número em que
+  nenhum candidato bate com o offset escolhido; listada no perfil e como aviso.
+- Medido (2026-11-28): Compêndio 2 (37/37), Hell on the High Plains 2 (36/36),
+  Livro de Regras 2 (34/34), Savage Worlds 2 (36/36, estável), Numenera 1
+  (37/37), Tormenta 20 6 (35/36; PDF 20 divergente — página de abertura).
+- Sem números encontrados: `auto` aborta e pede o offset à mão.
+
+### 4.10 Marcas d'água e cabeçalhos corridos (`detectar_repetidos`, `remover_repetidos`)
+
+Detecção no PDF (amostra de até 60 páginas; PDFs com menos de 10 páginas não
+são analisados), por linha de texto agrupada pela altura (`_linhas_com_posicao`),
+de 4 a 80 caracteres, números trocados por `#`:
+
+| Tipo | Critério | Remoção no Markdown |
+|---|---|---|
+| marca d'água | em ≥ `MARCA_DAGUA_MIN` (80%) das páginas | de qualquer ponto da linha (espaços flexíveis, sem diferenciar maiúsculas); linha que sobra vazia (ou só `##`) sai |
+| cabeçalho corrido | em ≥ `CABECALHO_MIN` (35%) das páginas **e** ≥80% das ocorrências na mesma altura da página (tolerância `ALTURA_CABECALHO` = 2%) | só a linha inteira; **nunca** um título, nem linha seguida de título (abertura "CAPÍTULO 3" + "# Magia"); título igual é mantido e vira `[REVISAR]` |
+
+- Nunca entram: números puros, textos com dado (`d6`), com `: N` ou terminados
+  em `:` (perfis, "Habilidades Especiais:").
+- Medido: cabeçalhos corridos 41–62% das páginas (Deadlands, Savage Worlds,
+  na lateral girada — por isso o critério é altura constante, não margem);
+  marca d'água do Tormenta 20 100%; perfis de criatura até 22%; rótulo
+  "REFERÊNCIA" do Numenera 51%, mas em alturas variadas → **não** removido.
+- Relatório: `[REVISAR]` com o texto e quantas vezes saiu; para marca d'água o
+  texto **não** é repetido (traz nome/e-mail do comprador), só o tamanho.
+  `_mascarar` troca e-mails por `<e-mail>` em qualquer texto mostrado.
+- Efeito na regressão: Hell on the High Plains +1 ("DEADLANDS: THE WEIRD WEST").
+
+### 4.11 Modo perfil (`perfil`)
+
+Só pypdf, segundos (Numenera, 417 págs.: ~18 s). Mostra: páginas e tamanho;
+marcadores por nível, quantos entre colchetes e amostra da árvore; offset
+estimado e divergências; fonte do corpo, famílias e tamanhos maiores que o
+corpo (candidatos a título); imagens por página, fundos de página inteira e
+páginas quase sem texto (amostra de 30); textos repetidos que serão removidos;
+comando sugerido e trechos para teste rápido (inclui um com quadro, se houver
+marcador entre colchetes).
+
+### 4.12 Quadros que partem frases (`candidatos_a_mover`, `mover_quadros`)
+
+- Candidato: parágrafo A (texto corrido) **sem** pontuação final, seguido de um
+  ou mais callouts (e marcadores de página) e de um parágrafo B que começa com
+  minúscula.
+- Para cada candidato, pergunta ao modelo (`PROMPT_CONTINUIDADE`, via
+  `consultar_ollama_texto`) se B continua a frase de A. Só `SIM` move: une A+B
+  (sem espaço se A termina em hífen) e põe o(s) callout(s) logo depois.
+  Resposta vazia, `NÃO` ou outra coisa: não mexe. Tudo vai ao relatório.
+- Limite `MAX_CONSULTAS_QUADROS` = 40 por conversão. Erro nesta etapa não
+  derruba a conversão (só avisa).
+- `max_tokens` = 400: com 10, o gemma:gen devolvia resposta vazia.
+- Medido com gemma:gen: frase claramente partida → SIM; casos ambíguos → vazio
+  (não move). O marcador de página que estava entre o quadro e B fica depois
+  do quadro (o texto de B pode ficar antes do marcador da sua página).
+
+### 4.13 Novas tentativas no Ollama (`_chamar_ollama`)
+
+`TENTATIVAS_OLLAMA` = 3, com espera de 5 s e 15 s. Vale para imagens
+(`consultar_ollama_imagem`) e texto. A descrição de imagens feita **pelo
+Docling** (`PictureDescriptionApiOptions`) não passa por aqui.
+
+### 4.14 Títulos sobre imagem (`detectar_faixas`, `_texto_pdf_na_figura`, `texto_de_faixa`)
+
+Muitos títulos de capítulo e de seção são desenhados sobre uma arte, como
+"COMEÇANDO", "CAPÍTULO UM / PERSONAGENS" e "ANCESTRALIDADES" no SWADE. O Docling
+trata a faixa como figura e o título some do Markdown. Um título nunca mistura
+texto real com texto lido na imagem:
+
+1. **Texto real do PDF dentro da caixa da figura.** É lido com o pypdf, sem as
+   linhas de cabeçalho corrido, marca d'água ou número de página. O texto só vira
+   título se cumprir todas as condições:
+   - até 60 caracteres e 3 linhas;
+   - não começa com letra minúscula;
+   - não termina com pontuação de frase;
+   - o Docling ainda não o exportou.
+
+   Se houver mais de 5 linhas ou 120 caracteres, a figura é um quadro ou um balão
+   de fala: nada é feito e o OCR não é usado. Quando há várias linhas, o OCR serve
+   só para descartar o texto **escondido** sob a arte (no SWADE, o cabeçalho
+   "A QUALQUER HORA, EM QUALQUER LUGAR" fica coberto pela faixa do capítulo 1).
+2. **Figura sem nenhum texto no PDF → OCR (rapidocr).** O texto lido precisa ser
+   curto e nítido (nota de 0.9 ou mais) e não pode ser citação. Além disso, uma
+   destas duas condições precisa valer:
+   - o mesmo modelo de faixa (tamanho com variação de ±8%) se repete em 3 ou mais
+     figuras;
+   - o texto corresponde a um marcador da página.
+
+   Isso exclui logotipos, placas e citações, que aparecem uma vez só.
+
+   Sem marcador, a faixa também precisa ser larga: largura de pelo menos 2,5 vezes
+   a altura (`PROPORCAO_MIN_FAIXA`). O texto lido não pode começar com minúscula nem
+   ter hífen. Motivo: no Livro de Regras, placas de cidade ("WELCOME TO DODGE",
+   proporção 2:1) e logotipos quadrados das ferrovias se repetiam 3 a 5 vezes e
+   viravam título.
+
+A figura é trocada pelo título. O nível vem do marcador quando ele existe. Sem
+marcador, o nível sai do tamanho da faixa: 10% ou mais da página dá `#`, menos
+dá `##`. Depois, `corrigir_titulos` ainda ajusta o nível. Cada título encontrado
+fica registrado no relatório. Se o rapidocr ou o onnxruntime não estiverem
+instalados, só o OCR fica desligado; a leitura do texto real continua funcionando.
+
+### 4.15 Leitura das figuras: `--imagens=auto|ocr|modelo` (`ler_imagem`)
+
+Cada figura passa por esta ordem:
+
+1. **Faixa de título** (§4.14): vira título.
+2. **Texto real do PDF engolido pela figura** (40 letras ou mais dentro da caixa,
+   ainda não exportado pelo Docling): sai o texto do PDF, nunca uma transcrição. Pode
+   ser um parágrafo ou um balão de fala. A arte é mantida como imagem e o texto vem
+   logo abaixo dela. Os parágrafos são separados pela pontuação final mais o recuo,
+   pelo salto vertical ou por uma linha curta em maiúsculas (que vira `##`). As
+   linhas que o Docling já tinha exportado ficam de fora. Cada caso vai para o
+   relatório como `[REVISAR]`.
+   - Motivo: no SWADE (pág. 11), o modelo "transcreveu" um parágrafo que o Docling
+     tinha engolido. O PDF diz "concede" e "$500"; a saída trazia "fornece" e
+     "100 moedas".
+3. **Imagem sem texto real**, conforme `--imagens`:
+   - `auto` (padrão): o OCR faz a triagem. Com menos de 40 letras legíveis, a figura
+     é desenho e o modelo não é consultado. Com mais, o modelo transcreve e o OCR
+     confere a transcrição: se menos de 50% das palavras do OCR aparecem nela, o
+     caso vai para o relatório como `[REVISAR] possível alucinação`.
+   - `ocr`: o modelo nunca é usado, nem em `mover_quadros`. Uma imagem com texto é
+     transcrita pelo OCR e marcada para revisão. O OCR erra acentos e fontes
+     estilizadas.
+   - `modelo`: o comportamento antigo. O Docling manda todas as figuras ao modelo.
+
+A descrição de figuras pelo Docling (`do_picture_description`) só fica ligada no
+modo `modelo`.
+
+Medição no SWADE, páginas 8 a 50 do PDF:
+
+| Modo | Tempo | Consultas ao modelo |
+|---|---|---|
+| `modelo` | 330 s | todas as 17 figuras |
+| `auto` | 154 a 175 s | 5 |
+| `ocr` | 94 s | nenhuma |
+
 ## 5. Livros de teste
 
 PDFs na pasta do vault (`C:\Users\paulo\OneDrive\MyKB\Deadlands`).
@@ -290,7 +450,10 @@ resultado desejado de títulos e tabelas.
    | Savage Worlds | 905 | 77 |
    | Livro de Regras | 490 | 60 |
    | Compêndio | 230 | 13 |
-   | Hell on the High Plains | 463 | 51 |
+   | Hell on the High Plains | 464 | 52 |
+
+   (Hell on the High Plains passou de 463/51 para 464/52 com a remoção de
+   cabeçalhos corridos, §4.10.)
 
    Se uma mudança intencional alterar os números, compare os relatórios de
    `testes/saida/` com os da versão anterior (`diff` dos `.relatorio.txt`
@@ -319,8 +482,9 @@ direitos autorais): não publicar.
   posição exata.
 - Quadros que não começam pelo título não são detectados (ex.: "Criando
   Outras Perícias", Savage Worlds PDF 38) — custo aceito da regra conservadora.
-- Quadros continuam no ponto em que o Docling os leu, às vezes no meio de uma
-  frase do texto principal.
+- Quadros continuam no ponto em que o Docling os leu; só são movidos quando
+  partem uma frase **e** o modelo confirma (§4.12). Quadro entre parágrafos
+  completos fica onde está.
 - Texto que contorna ilustrações pode sair fora de ordem (ex.: Pinças do
   Bando de Filhotes de Carrapato, Livro de Regras pág. 178).
 - Tabelas de várias colunas desmontadas pelo Docling (ex.: veículos do Livro
@@ -328,10 +492,15 @@ direitos autorais): não publicar.
 - Marcadores podem usar nomes diferentes dos títulos impressos (ex.: "Raça" ×
   "Ancestralidade"): esses títulos ficam com nível relativo e `[REVISAR]`.
 - O modo só-fonte é aproximado (31–69% de concordância com os marcadores).
-- Marcas d'água e cabeçalhos corridos entram no texto (ex.: Tormenta 20).
-- `--so-pos` não detecta quadros nem trata imagens.
+- Cabeçalhos corridos que mudam a cada capítulo ("CAPÍTULO UM", "CAPÍTULO
+  DOIS" no Tormenta 20, ~12% das páginas cada) não atingem o limite de 35% e
+  ficam no texto; idem nomes de capítulo repetidos no cabeçalho.
+- `--so-pos` não detecta quadros, não trata imagens e não move quadros.
 - Uma conversão do Numenera (PDF 22–30) falhou uma vez sem mensagem e não se
-  repetiu; se acontecer de novo, rodar sem filtrar a saída do console.
+  repetiu; agora há novas tentativas no Ollama (§4.13); se acontecer de novo,
+  rodar sem filtrar a saída do console.
+- Anotações do PDF (comentários de errata, ex.: "* Errata: Novato" no Compêndio)
+  podem entrar no texto como parágrafos.
 
 ## 8. Histórico de decisões
 
@@ -343,8 +512,15 @@ direitos autorais): não publicar.
   `<!-- image -->`).
 - **Marcadores primeiro, fonte depois, relativo por último**: marcadores são a
   fonte mais confiável da hierarquia; a fonte cobre PDFs sem marcadores.
-- **Quadros só marcados, nunca movidos** (por enquanto): mover texto tomado
-  por quadro por engano bagunçaria a ordem de leitura sem chamar atenção.
+- **Quadros só marcados; movidos apenas com frase partida + SIM do modelo**
+  (2026-11-28): mover texto tomado por quadro por engano bagunçaria a ordem de
+  leitura sem chamar atenção, por isso o filtro sintático vem antes do modelo
+  e qualquer resposta diferente de SIM mantém tudo no lugar.
+- **Cabeçalho corrido = mesma altura em toda página**, não "na margem": nos
+  livros de Deadlands/SWADE o cabeçalho é texto girado na lateral (altura
+  ~0,72 da página), e o rótulo "REFERÊNCIA" do Numenera repete em 51% das
+  páginas mas em alturas variadas (é conteúdo).
+- **Marca d'água nunca repetida no relatório**: traz dados pessoais.
 - **Tabelas desalinhadas só avisadas**: corrigir exigiria inventar valores.
 - Pasta de imagens `<nome>_files` (padrão das notas do vault), uma por arquivo
   de saída (antes, trechos diferentes sobrescreviam as imagens uns dos outros).

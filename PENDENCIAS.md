@@ -3,25 +3,30 @@
 Ideias combinadas e problemas conhecidos, para retomar depois. Contexto e
 regras atuais: `CONVERTER_V2.md`. Instruções para agentes: `AGENTS.md`.
 
-Sugestão de ordem (menor risco, maior ganho primeiro): modo perfil + offset
-automático → remoção de marca d'água → deslocamento de quadros → demais.
+Sugestão de ordem para o que resta: conferir os relatórios das conversões
+completas (`saida_livros/`) → cabeçalhos variáveis por capítulo → errata do
+PDF → casos ambíguos pelo modelo → demais.
 
 ## Resumo
 
 | Item | Tipo | Situação |
 |---|---|---|
-| Offset automático | recurso | combinado, não iniciado |
-| Modo perfil | recurso | combinado, não iniciado |
-| Remoção de marcas d'água / cabeçalhos corridos | recurso | combinado, não iniciado |
-| Deslocamento de quadros com o modelo | recurso | ideia do usuário, não iniciado |
+| Offset automático | recurso | **feito** 2026-11-28 (`auto`, CONVERTER_V2 §4.9) |
+| Modo perfil | recurso | **feito** 2026-11-28 (`--perfil`, §4.11) |
+| Remoção de marcas d'água / cabeçalhos corridos | recurso | **feito** 2026-11-28 (§4.10); falta o padrão "CAPÍTULO X" variável |
+| Deslocamento de quadros com o modelo | recurso | **feito** 2026-11-28 (§4.12); validar em mais casos reais |
 | Casos ambíguos decididos pelo modelo | ideia | a discutir |
 | Quadros que não começam pelo título | limitação | conhecida, sem solução definida |
 | Tabelas desalinhadas pelo Docling | limitação | só avisadas no relatório |
 | Imagens recuperadas na posição exata | melhoria | a discutir |
-| Falha sem mensagem numa conversão | investigar | ocorreu uma vez |
-| Conversão de um livro inteiro | validação | ainda não feita |
+| Falha sem mensagem numa conversão | investigar | mitigado: novas tentativas no Ollama (§4.13) |
+| Conversão de um livro inteiro | validação | **feita** 2026-11-28: Compêndio, Livro de Regras, Savage Worlds em `saida_livros/` |
+| Anotações de errata do PDF no texto | limitação | nova; ver seção abaixo |
 | `pdf2md.bat` para o v2 e commit | manutenção | aguardando o usuário |
-| Limites ajustáveis por linha de comando | melhoria | opcional |
+| Limites ajustáveis por linha de comando | melhoria | **feito** 2026-11-28 (`--config=arquivo.json`) |
+| Títulos sobre imagem e texto engolido por figura | correção | **feito** 2026-11-28 (§4.14, §4.15) |
+| `--imagens=auto\|ocr\|modelo` | recurso | **feito** 2026-11-28 (§4.15) |
+| Tradução de Markdown com dicionário oficial | projeto novo | **planejado**: ver `PLANO_TRADUCAO.md` |
 
 ## Offset automático (`--offset=auto`)
 
@@ -135,3 +140,26 @@ Os limites de imagens e quadros (`MIN_LADO_PX`, `SEMELHANCA_MINIMA`,
 constantes no código; só `--limiar-fonte` e `--modelo` têm opção. Se algum
 livro exigir ajuste frequente, expor como opção ou ler de um arquivo de
 configuração por livro (que o modo perfil poderia sugerir).
+
+## Feito em 2026-11-28 (detalhes em CONVERTER_V2.md §4.9–4.13)
+
+- `auto` / `--offset=auto`; `--perfil [--salvar]`; remoção de marca d'água e
+  cabeçalho corrido (`--manter-repetidos` desliga); deslocamento de quadros
+  pelo modelo (`--sem-mover-quadros` desliga); novas tentativas no Ollama;
+  `--config=arquivo.json`.
+- O que ainda falta nesses itens:
+  - Cabeçalhos corridos que variam por capítulo ("CAPÍTULO UM/DOIS", nome do
+    capítulo no topo) — tratar "capítulo + palavra" como um padrão só e exigir
+    a mesma altura; medir no Tormenta 20 antes.
+  - Deslocamento de quadros: só testado com casos sintéticos e nas conversões
+    completas de 2026-11-28 (ver relatórios em `saida_livros/`); conferir os
+    `[REVISAR] quadro movido` desses relatórios.
+  - Modo perfil não sugere `--limiar-fonte` automaticamente.
+
+## Anotações de errata do PDF no texto
+
+O Compêndio traz comentários de errata (ex.: "* Errata: Novato", "* Errata:
+após a criação", págs. 21 e 54) que o Docling exporta como parágrafos soltos,
+às vezes grudados ao texto. Ideia: ler as anotações pelo pypdf (`/Annots`) e
+marcá-las como callout `> [!warning] Errata` em vez de texto corrido; ou
+removê-las e listá-las no relatório. Decidir com o usuário.
