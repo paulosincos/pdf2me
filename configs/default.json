@@ -30,6 +30,11 @@
       "params": {}
     },
     {
+      "name": "split_jumped_text",
+      "enabled": true,
+      "params": {}
+    },
+    {
       "name": "detect_title_banners",
       "enabled": true,
       "params": {}

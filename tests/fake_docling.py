@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 import types
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from pdf2md.pdf.drawing import background_boxes, image_boxes
@@ -96,7 +97,8 @@ class FakeDocument:
                     if item.image is None:
                         parts.append("<!-- image -->")
                     else:
-                        parts.append(f"![Image]({item.image.uri})")
+                        # "/" on every OS (the golden outputs were made on Linux)
+                        parts.append(f"![Image]({Path(item.image.uri).as_posix()})")
                 else:
                     parts.append(("## " if item.label == "section_header" else "") + item.text)
             blocks.append("\n\n".join(parts))

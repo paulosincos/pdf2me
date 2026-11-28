@@ -36,10 +36,12 @@ onde os Markdowns são usados está fora do escopo.
   em 5 trechos de 4 editoras (Markdown, relatório e imagens, modo `--images
   ocr`); `profile` e offset. As saídas do protótipo ficaram como referência em
   `tests/golden/`. O código dele está no git (`git log -- converter_v2.py`).
-- Revisão da rodada real em modo `auto` (2026-11-28) achou 6 problemas, todos
-  herdados do protótipo; estão no topo de `PENDENCIAS.md` com evidências e
-  propostas. Os itens 1 e 2 são de **fidelidade** (texto perdido ou
-  duplicado): começar por eles.
+- Revisão da rodada real em modo `auto` (2026-11-28) achou problemas herdados
+  do protótipo; as correções (texto sob figura, legendas duplicadas, colunas
+  grudadas, títulos sobre imagem, números de página) estão em `PDF2MD.md` §9.
+  A medição achou 2 casos novos, no topo de `PENDENCIAS.md`.
+- Pontos de retomada do Docling dos 12 trechos de teste em `tests/runs/ckpt/`
+  (fora do git): rodam os passos de novo sem converter (`PDF2MD.md` §7).
 - Próximos itens: tabela do topo de `PENDENCIAS.md`. Item concluído sai de
   `PENDENCIAS.md` e vira seção em `PDF2MD.md` §5 (e linha em §4.4 se for passo
   novo). Commit só quando o usuário pedir.
@@ -93,6 +95,6 @@ onde os Markdowns são usados está fora do escopo.
 
 1. Ler `PDF2MD.md` e `PENDENCIAS.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
-   tests.test_pipeline tests.test_document`) e a regressão do `post`
+   tests.test_pipeline tests.test_document tests.test_figure_text`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher.

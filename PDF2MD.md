@@ -257,8 +257,9 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `detect_side_tabs` | pre | acha abas laterais giradas | §5.17 |
 | `read_pdf_text` | pre | texto corrido do PDF (trava das uniões) | §5.18 |
 | `read_embedded_images` | process | imagens embutidas: originais limpas e as que o Docling não viu | §5.5 |
-| `detect_title_banners` | process | títulos desenhados sobre imagem; texto real engolido por figura | §5.14, §5.15, §5.22 |
-| `handle_figures` | process | cada figura: título, ornamento, desenho ou transcrição | §5.4, §5.20 |
+| `split_jumped_text` | process | separa o item do Docling que juntou blocos de colunas diferentes | §5.23 |
+| `detect_title_banners` | process | títulos desenhados sobre imagem; texto real coberto por figura (reinserido ou recuperado) | §5.14, §5.15, §5.22 |
+| `handle_figures` | process | cada figura: título, ornamento, número de página, desenho ou transcrição | §5.4, §5.20 |
 | `mark_boxes` | process | marca o texto de quadros flutuantes | §5.6 |
 | `clean_characters` | post | pontilhados de índice e ícones de fonte | §5.16 |
 | `remove_repeated_lines` | post | remove marcas d'água e cabeçalhos corridos | §5.10 |
@@ -347,6 +348,8 @@ ou responde DESENHO; pede para ignorar palavras cortadas nas bordas.
 | Situação | Resultado |
 |---|---|
 | Menor que `handle_figures.min_side_px` (48 px) ou `handle_figures.min_page_area` (0,3% da página) | ignorada (ornamento) |
+| Lado maior até `handle_figures.page_number_max_side` (200 px) e o único texto real do PDF dentro dela é o número da página impressa | ignorada (número de página desenhado; Numenera "224", "276": 134–136 px; o retrato com "27" no canto, 284×450, fica) |
+| Tem texto real do PDF (§5.15, item 2) | **nunca** é transcrita: fica como desenho |
 | Docling não descreveu (antes: limiar padrão de 5% da página) | reenvia ao Ollama |
 | DESENHO, vazia, < `services.images.min_transcription` (30 caract.) ou só fragmentos | **salva a imagem** (na dúvida, mantém) |
 | Transcrição de verdade | entra o texto no lugar exato da imagem |
@@ -513,7 +516,20 @@ texto real com texto lido na imagem:
    - até 60 caracteres e 3 linhas;
    - não começa com letra minúscula;
    - não termina com pontuação de frase;
-   - o Docling ainda não o exportou.
+   - o Docling ainda não o exportou;
+   - sem marcador, não é falso título (`headings.is_fake_heading`) nem termina em
+     número (`refuse_trailing_number`, `ends_in_number`): "Montante 5 shins" (linha
+     de tabela sobre a ilustração, Numenera PDF 97) e "Criação, p.117" (referência
+     de margem, PDF 275) viravam título e a ilustração sumia. "CAPÍTULO 1",
+     "PARTE 2" são aceitos. Medido: nenhum título verdadeiro dos trechos termina
+     em número.
+
+   As linhas são lidas com `figure_lines`: um trecho idêntico a outro já lido na
+   mesma posição (até `duplicate_tolerance` = 1 pt) é descartado (o Tormenta 20
+   desenha legendas duas vezes, contorno + preenchimento: "Vallen e Drikka.
+   Vallen e Drikka."), e trechos com o mesmo x ficam na ordem de desenho, colados
+   sem espaço extra (antes eram ordenados pelo texto: "Você é peri- redrimm." em
+   vez de "redrimm. Você é peri-"; "Rei" + "-" saía "Rei -").
 
    Se houver mais de 5 linhas ou 120 caracteres, a figura é um quadro ou um balão
    de fala: nada é feito e o OCR não é usado. Quando há várias linhas, o OCR serve
@@ -545,13 +561,36 @@ instalados, só o OCR fica desligado; a leitura do texto real continua funcionan
 Cada figura passa por esta ordem:
 
 1. **Faixa de título** (§5.14): vira título.
-2. **Texto real do PDF engolido pela figura** (40 letras ou mais dentro da caixa,
-   ainda não exportado pelo Docling): sai o texto do PDF, nunca uma transcrição. Pode
-   ser um parágrafo ou um balão de fala. A arte é mantida como imagem e o texto vem
-   logo abaixo dela. Os parágrafos são separados pela pontuação final mais o recuo,
-   pelo salto vertical ou por uma linha curta em maiúsculas (que vira `##`). As
-   linhas que o Docling já tinha exportado ficam de fora. Cada caso vai para o
-   relatório como `[REVISAR]`.
+2. **Texto real do PDF coberto pela figura**: as linhas do PDF dentro da caixa
+   que o Docling não exportou saem do PDF, nunca de uma transcrição.
+   - **Reinseridas no parágrafo** quando o PDF mostra onde estavam
+     (`splice_into_items`): os `splice_context` (20) caracteres compactos antes e
+     depois das linhas, no texto do PDF, aparecem colados num único item do
+     Docling (a lacuna); ou o trecho é o fim de um item sem pontuação final e
+     começa em minúscula; ou é o começo de um item que começa em minúscula.
+     Ex.: Tormenta 20 PDF 28 (Elfo), "Depois, por conta ⟂ de um estratagema de
+     Glórienn, antiga Deusa dos Elfos, os membros da raça que não ficaram
+     espalhados pelo Rei- ⟂ nado foram escravizados" (antes o modelo transcrevia a
+     figura e perdia duas linhas e meia). `[REVISAR]` com o ponto da inserção.
+   - **Recuperadas logo abaixo da imagem** as que não têm lugar certo (legendas,
+     balões, notas de margem). Com 40 letras reais ou mais na figura, os
+     parágrafos são separados pela pontuação final mais o recuo, pelo salto
+     vertical, pela mudança de coluna (a linha sobe na página) ou por uma linha
+     curta em maiúsculas (que vira `##`); com menos, sai uma linha de texto simples
+     (sem `##`: as regras de título já a recusaram), ex. a referência de margem
+     "Criação, p.117" sobre um ícone (Numenera PDF 275). `[REVISAR]`.
+   - Figura com 40 letras reais ou mais, ou com alguma linha reinserida ou recuperada, **nunca**
+     vai ao OCR/modelo para transcrição: fica como desenho, mesmo que todo o texto
+     já tenha sido exportado (antes, com metade ou mais exportada, ia ao modelo).
+   - "Já exportada": a linha (compacta) está no texto de um item da página ou de
+     uma linha de tabela (células da linha juntas: "Montante 5 shins"). Linha
+     curta (< `min_exported_match` = 15 caracteres) aparece por acaso em qualquer
+     parágrafo, então precisa ser igual a um item ou linha de tabela inteira, ou
+     estar dentro da caixa de um item que a tenha,
+     ou aparecer colada a uma vizinha longa que já foi exportada (as caixas do
+     Docling podem ser menores que o parágrafo). Caso medido: legenda "Humanos são
+     / os escolhidos / dos deuses" (Tormenta 20 PDF 25), que repete palavras do
+     parágrafo e perdia duas linhas.
    - Motivo: no SWADE (pág. 11), o modelo "transcreveu" um parágrafo que o Docling
      tinha engolido. O PDF diz "concede" e "$500"; a saída trazia "fornece" e
      "100 moedas".
@@ -683,6 +722,32 @@ Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), r
 - Se a caixa da figura cobre só a 1ª linha de um título que o Docling já exportou
   na página ("ARQUÉTIPOS DO" de "ARQUÉTIPOS DO VELHO OESTE", Livro de Regras
   PDF 19), o pedaço não vira título (`detect_title_banners`).
+- Só conta um **título** exportado (item `section_header`/`title` do Docling).
+  Antes valia qualquer texto de até 120 caracteres, e "Armas" (Tormenta 20 PDF
+  148) era recusado porque "Armas Simples. Armas de manejo fácil…" começa com
+  "Armas"; idem "Masmorras" (PDF 292). Os dois títulos desenhados agora saem.
+
+### 5.23 Blocos de colunas diferentes num item só (`split_jumped_text`)
+
+- O Docling às vezes junta num item a assinatura do pé de uma coluna e o
+  parágrafo do topo da outra: "- Broktar Hellpipes, anão bardo O povo mais
+  numeroso em Arton…" (Tormenta 20 PDF 25). Não é `format_real_text` nem
+  `join_split_paragraphs`: o item já vem assim.
+- Separa em dois parágrafos (o texto não muda) quando:
+  - o texto do PDF dentro da caixa do item é exatamente o **começo** do item, e
+    sobram `min_rest` (40) caracteres compactos ou mais;
+  - o resto começa, no PDF, **acima** do topo da caixa (`min_rise` = 6 pt): a
+    leitura subiu para outra coluna;
+  - a fonte predominante (nome com estilo, por caracteres) do bloco da caixa é
+    diferente da do resto (`font_sample` = 100 caracteres): assinatura em itálico
+    × corpo.
+- Medido nos 12 trechos: os casos em que o resto sobe de coluna com a mesma fonte
+  são parágrafos que continuam no topo da coluna seguinte (Tormenta 20 PDF 24, 26,
+  28); "(veja o" + "Capítulo 8: Recompensas). Algumas criaturas…" (PDF 290) começa
+  com uma referência em itálico, mas a fonte predominante do resto é a do corpo.
+  Nenhum é separado. Separados: Tormenta 20 PDF 25 (Broktar) e Numenera PDF 24
+  (nota de margem "Pode ser útil pensar na Margem…" colada a "Você não é obrigado
+  a"). Cada separação vai ao relatório como `[REVISAR]`.
 
 ## 6. Livros de teste
 
@@ -707,7 +772,7 @@ Sem eles, os testes de regressão são pulados.
 
 | Comando | Tempo | O que confere |
 |---|---|---|
-| `python -m unittest tests.test_config tests.test_pipeline tests.test_document` | segundos | config, validação do pipeline, visões do Document |
+| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23) |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` nos 4 livros = `tests/golden/post/` (Markdown e relatório, byte a byte); passos desligados = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
 | `python -m unittest tests.test_regression_fake_docling` | ~2 min | conversão inteira com o motor `docling` sobre um **Docling falso** (`tests/fake_docling.py`: documento montado com páginas, imagens e caixas reais do PDF; OCR e modelo falsos e determinísticos) = `golden/fake_docling/`. Roda todo o código de motor, figuras e quadros sem Docling nem Ollama. `PDF2MD_FAKE_CASE=0\|1\|2` roda um caso só |
@@ -722,6 +787,18 @@ passo escreveu cada linha), regrave com `python -m tests.update_golden [post]
 
 No ambiente Linux do agente (sem o Python do Windows, sem Docling, sem acesso
 ao Ollama do usuário) rodam todos os testes acima menos `excerpts`: use `python3` no lugar do Python da venv.
+
+Na venv do Windows (com o Docling real) o teste do Docling falso é pulado. Para
+rodá-lo mesmo assim, esconda o Docling no processo antes de importar os testes:
+`sys.modules["docling"]` = módulo com `_fake = True` e
+`sys.modules["docling_core"] = None` (o falso escreve os links com `/` em
+qualquer sistema).
+
+**Iterar rápido sobre conversões reais:** gere o ponto de retomada uma vez
+(`--engine-set checkpoint_out=true`, de preferência com `--images ocr`) e rode os
+passos de novo com `--engine-set checkpoint_in=ARQ.docling.json` (segundos a
+poucos minutos; o OCR ainda roda). Os `.docling.json` dos trechos de teste ficaram
+em `tests/runs/ckpt/` (fora do git).
 
 ## 8. Limitações conhecidas
 
@@ -788,6 +865,31 @@ ao Ollama do usuário) rodam todos os testes acima menos `excerpts`: use `python
 - **Ordem do relatório** (migração): no v2, as linhas de quadros e de títulos
   sobre imagem iam para o fim do relatório; no pacote, cada linha sai na ordem
   em que o passo roda (e o `.relatorio.jsonl` diz qual passo a escreveu).
-- **Bug anotado na migração, ainda não corrigido**: `insert_missing_headings`
-  falha (`min()` de lista vazia) se nenhuma página do Markdown tiver número
-  (Markdown sem marcadores de página). Ver `PENDENCIAS.md`.
+- **Bug da migração corrigido** (2026-11-28): `insert_missing_headings` falhava
+  (`min()` de lista vazia) num Markdown sem marcadores de página; agora pula os
+  títulos sem página.
+- **Texto real sob figura nunca transcrito** (2026-11-28): antes, figura com
+  metade ou mais das linhas já exportadas ia ao modelo, e a transcrição tomava o
+  lugar das linhas que o Docling perdeu (Elfo, Tormenta 20 PDF 28: duas linhas e
+  meia sumiram, `[REVISAR] possível alucinação` com 47%). Agora as linhas faltantes
+  vêm do PDF e são reinseridas no parágrafo quando a lacuna é inequívoca (§5.15).
+  Mudou as saídas do Docling falso (`tests/golden/fake_docling/`, regravadas):
+  trechos reinseridos nos parágrafos, ordem das palavras corrigida, legendas
+  separadas por coluna, texto já exportado não mais repetido abaixo da imagem.
+- **Títulos sobre imagem** (2026-11-28): recusa de linha de tabela/referência
+  terminada em número ("Montante 5 shins" escondia a ilustração da guerreira no
+  Numenera PDF 97) e regra do título pela metade só contra títulos ("Armas",
+  "Masmorras" no Tormenta 20 voltaram). No Tormenta 20 286–294, o novo título
+  "Masmorras" acrescentou um tamanho de fonte ao modo só-fonte e alguns níveis
+  mudaram (ex.: "Nome e ND" `###` → `####`; "Vários Inimigos" `##` → `###`): o
+  modo só-fonte continua aproximado (§5.3).
+- **Separação de blocos de colunas** (`split_jumped_text`, 2026-11-28): a
+  pendência "colunas grudadas" atribuía o "Broktar Hellpipes… O povo mais
+  numeroso" a `format_real_text`; a medição mostrou que o item já vinha assim do
+  Docling. `format_real_text` também passou a abrir parágrafo ao mudar de coluna.
+- **Números de página desenhados** (2026-11-28): no Numenera o número da página
+  fica sobre um ornamento que o Docling trata como figura ("224", "276"). Só as
+  figuras pequenas cujo único texto é o número são descartadas; colunas de margem
+  com arte e referências (Numenera PDF 96) e o retrato com "27" (PDF 28) ficam.
+  As espadas cinzentas do Numenera PDF 97 que pareciam "sombras" são a arte do
+  livro (silhuetas), não camadas de sombra.

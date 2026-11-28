@@ -23,7 +23,20 @@ def compact(text: str) -> str:
     return normalize(text).replace(" ", "")
 
 
-_RE_TRAILING_STATS = re.compile(r"(\s+[\d/]+(\s*\(\d+\))?)+\s*$")
+def compact_map(text: str) -> tuple[str, list[int]]:
+    """compact(text) and, for each of its characters, the index in ``text`` of
+    the character it came from (to edit the original at a compact position).
+    Built char by char; returns ("", []) if that differs from compact(text)."""
+    out, index = [], []
+    for k, c in enumerate(text):
+        for ch in compact(c):
+            out.append(ch)
+            index.append(k)
+    joined = "".join(out)
+    return (joined, index) if joined == compact(text) else ("", [])
+
+
+_RE_TRAILING_STATS =re.compile(r"(\s+[\d/]+(\s*\(\d+\))?)+\s*$")
 
 
 def similar(a: str, b: str) -> bool:

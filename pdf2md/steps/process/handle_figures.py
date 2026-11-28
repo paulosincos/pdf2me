@@ -9,7 +9,9 @@ place of the image). When in doubt the image is kept. PDF2MD.md
 - drawings: the clean original embedded image replaces the Docling crop when
   same page, similar aspect and visual similarity >= 0.45 (soldier crop x
   original = 0.64; header x one of its pieces = -0.23);
-- an image repeated ``repeat_ornament`` times or more becomes a single file.
+- an image repeated ``repeat_ornament`` times or more becomes a single file;
+- page-number ornaments (small figure whose only real text is the printed
+  page number, Numenera) are dropped.
 
 The transcriptions go to ``ctx.intermediate.transcriptions``, keyed by a
 placeholder uri the export replaces.
@@ -22,6 +24,7 @@ from pathlib import Path
 
 from ...pdf.drawing import background_boxes, inside
 from ...step import Step, register
+from .detect_title_banners import figure_lines
 from ...vision.images import similarity, to_png
 from ...vision.reader import DRAWING, ocr_letters
 
@@ -69,6 +72,7 @@ class HandleFigures(Step):
         "frame_ornament_margin": 15,
         "embedded_aspect_tolerance": 0.12,
         "embedded_min_similarity": 0.45,
+        "page_number_max_side": 200,   # px; page-number ornaments measured 120-136 px
     }
     after = {"read_embedded_images", "detect_title_banners"}
 
@@ -106,10 +110,17 @@ class HandleFigures(Step):
                 picture.image = None
                 stats["ornamentos de quadro ignorados"] = stats.get("ornamentos de quadro ignorados", 0) + 1
                 continue
+            if self.page_number_ornament(ctx, picture, img):
+                picture.image = None
+                stats["números de página ignorados"] = stats.get("números de página ignorados", 0) + 1
+                continue
             page = st.page_of(picture)
             if k in st.recovered_text:
                 description = DRAWING      # the text comes from the PDF; the image stays as art
-                stats["texto real recuperado"] = stats.get("texto real recuperado", 0) + 1
+                if st.recovered_text[k]:
+                    stats["texto real recuperado"] = stats.get("texto real recuperado", 0) + 1
+                else:
+                    stats["com texto real já exportado"] = stats.get("com texto real já exportado", 0) + 1
             else:
                 description = reader.read(img, stats, page, docling_description(picture))
             clear_description(picture)     # the description must not reach the output
@@ -131,7 +142,7 @@ class HandleFigures(Step):
                     info["file"] = name
                     stats["salvas"] += 1
                 uri = f"{st.image_dir.name}/{name}"
-                if k in st.recovered_text:
+                if st.recovered_text.get(k):
                     link = urllib.parse.quote(Path(uri).as_posix())
                     st.transcriptions[key] = f"![Image]({link})\n\n{st.recovered_text[k]}"
                     uri = key
@@ -166,6 +177,18 @@ class HandleFigures(Step):
         if lines is None:
             return False
         return ocr_letters(lines, ctx.services["images"]["min_triage_score"]) <= p.frame_ornament_max_letters
+
+    def page_number_ornament(self, ctx, picture, img) -> bool:
+        """Page number drawn over an ornament (Numenera "224", "276": 120-136 px
+        wide at scale 2): small figure whose only real PDF text is the printed
+        page number. Bigger figures with the number in a corner (Numenera PDF 28,
+        a portrait with "27", 284x450) are kept."""
+        if not ctx.pdf_path or max(img.size) > self.p.page_number_max_side:
+            return False
+        lines = figure_lines(ctx.reader, picture, ctx.intermediate)
+        page = ctx.intermediate.page_of(picture)
+        text = " ".join(l["text"] for l in lines).strip()
+        return bool(page) and text == str(page - ctx.offset)
 
     def match_embedded(self, embedded, page, crop):
         """Unused embedded image of the same page, similar aspect AND visually

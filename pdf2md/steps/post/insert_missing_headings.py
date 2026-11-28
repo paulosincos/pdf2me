@@ -48,8 +48,8 @@ class InsertMissingHeadings(Step):
                 continue
             pg = b.pdf_page
             lines = index.get(pg)
-            if lines is None and (pg < min(index) or pg > max(index)):
-                continue   # outside the converted pages (--pages)
+            if lines is None and (not index or pg < min(index) or pg > max(index)):
+                continue   # outside the converted pages (--pages), or Markdown without page markers
             if lines is None:
                 rep.review(f"Título ausente sem página no Markdown: '{b.title}' (PDF {pg})")
                 continue
