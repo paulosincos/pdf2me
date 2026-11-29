@@ -8,3 +8,6 @@ tests/reference/
 tests/golden/
 # conversões reais dos testes (tests/excerpts.py, tests/parity_docling.py)
 tests/runs/
+# glossário (termos dos livros) e cache da tradução: ficam só no disco
+/glossary/
+/.cache_traducao/

@@ -64,6 +64,11 @@ def build_parser():
     f.add_argument("pdf", type=Path)
     f.add_argument("--save", nargs="?", const="", metavar="DIR",
                    help="grava <nome>.perfil.txt (ao lado do PDF ou em DIR)")
+    g = sub.add_parser("glossary", help="glossário EN->PT a partir de pares de livros convertidos")
+    g.add_argument("pairs", type=Path, help="JSON com os pares de livros (PDF2MD.md §5.26)")
+    g.add_argument("-o", "--output", type=Path, default=Path("glossary/glossario.tsv"))
+    g.add_argument("--config", default="default")
+    g.add_argument("--service", action="append", default=[], metavar="glossary.KEY=VALUE")
     sub.add_parser("steps", help="lista os passos e seus parâmetros")
     k = sub.add_parser("config", help="mostra a config final (com extends e overrides)")
     _common(k)
@@ -188,6 +193,13 @@ def main(argv=None) -> int:
                 target.write_text(text + "\n", encoding="utf-8")
                 print(f"\nPerfil salvo em: {target}")
             return 0
+        if args.command == "glossary":
+            from .glossary.extract import run as run_glossary
+            from .services import resolve
+            cfg = config_mod.apply_overrides(config_mod.load(args.config), services=args.service)
+            if not args.pairs.is_file():
+                raise FileNotFoundError(f"arquivo de pares não encontrado: {args.pairs}")
+            return run_glossary(args.pairs, args.output, resolve(cfg)["glossary"])
         if args.command == "config":
             print(json.dumps(_load_config(args), ensure_ascii=False, indent=2))
             return 0
@@ -217,8 +229,10 @@ def main(argv=None) -> int:
             suffix = f".p{pages[0]}-{pages[1]}" if pages else ""
             return _run(cfg, ctx, out_dir / f"{pdf.stem}{suffix}.md")
     except Exception as e:
+        from .glossary.table import GlossaryError
         from .vision.ollama import OllamaError
-        if isinstance(e, (ConfigError, FileNotFoundError, NotImplementedError, OllamaError, ImportError)):
+        if isinstance(e, (ConfigError, FileNotFoundError, NotImplementedError, OllamaError, ImportError,
+                          GlossaryError)):
             print(f"Erro: {e}", file=sys.stderr)
             return 2
         raise

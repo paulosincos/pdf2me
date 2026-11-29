@@ -25,11 +25,13 @@ def export_markdown(ctx, p) -> Document:
     from docling_core.types.doc import ImageRefMode
     st = ctx.intermediate
     doc, image_dir, reader = st.doc, st.image_dir, ctx.image_reader
-    md = doc.export_to_markdown(image_mode=ImageRefMode.REFERENCED,
-                                page_break_placeholder=PAGE_BREAK, include_annotations=False)
-    for key, text in st.transcriptions.items():
-        md = re.sub(r"!\[[^\]]*\]\(" + re.escape(key) + r"\)", lambda _m, t=text: t, md)
-    md = re.sub(r"\n*<!-- image -->\n*", "\n\n", md)   # ignored ornaments: no empty marker
+    def finish(md: str) -> str:
+        for key, text in st.transcriptions.items():
+            md = re.sub(r"!\[[^\]]*\]\(" + re.escape(key) + r"\)", lambda _m, t=text: t, md)
+        return re.sub(r"\n*<!-- image -->\n*", "\n\n", md)   # ignored ornaments: no empty marker
+
+    md = finish(doc.export_to_markdown(image_mode=ImageRefMode.REFERENCED,
+                                       page_break_placeholder=PAGE_BREAK, include_annotations=False))
     blocks = md.split(PAGE_BREAK)
     numbers = sorted(doc.pages.keys())
     with_content = sorted({prov.page_no for item, _ in doc.iterate_items() for prov in (item.prov or [])})
@@ -37,7 +39,13 @@ def export_markdown(ctx, p) -> Document:
         by_page = dict(zip(with_content, blocks))
         blocks = [by_page.get(n, "") for n in numbers]
     elif len(blocks) != len(numbers):
-        print(f"Aviso: {len(blocks)} blocos para {len(numbers)} páginas; numeração pode ficar deslocada.")
+        if p.get("per_page_on_mismatch", True):
+            print(f"Aviso: {len(blocks)} blocos para {len(numbers)} páginas; exportando página "
+                  "por página para manter a numeração.")
+            blocks = [finish(doc.export_to_markdown(image_mode=ImageRefMode.REFERENCED, page_no=n,
+                                                    include_annotations=False)) for n in numbers]
+        else:
+            print(f"Aviso: {len(blocks)} blocos para {len(numbers)} páginas; numeração pode ficar deslocada.")
 
     extras = _missing_images(st) if p["recover_missing_images"] else {}
     n_extras = sum(len(v) for v in extras.values())

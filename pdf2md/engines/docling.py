@@ -87,6 +87,9 @@ class DoclingEngine(Engine):
         "recover_missing_images": True,    # embedded images Docling did not detect
         "rescue_empty_pages": True,        # almost empty page -> whole page to the image reader
         "rescue_min_chars": 40,
+        # page breaks of the export do not match the pages (SWADE EN: 201 for 210):
+        # export page by page instead, so the page markers stay right (PDF2MD.md §9)
+        "per_page_on_mismatch": True,
         "checkpoint_out": False,
         "checkpoint_in": "",
     }
