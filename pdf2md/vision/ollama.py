@@ -21,10 +21,24 @@ class Ollama:
         self.retries, self.timeout, self.max_tokens = retries, timeout, max_tokens
         self.retry_waits = retry_waits
 
-    def chat(self, content, max_tokens: int | None = None) -> str:
-        """Last failure raises to the caller."""
-        payload = {"model": self.model, "messages": [{"role": "user", "content": content}],
+    def chat(self, content, max_tokens: int | None = None, temperature: float | None = None,
+             seed: int | None = None, system: str | None = None,
+             reasoning_effort: str | None = None) -> str:
+        """Last failure raises to the caller. ``temperature``/``seed``/``system``/
+        ``reasoning_effort`` are sent only when given (the image calls never send
+        them). ``reasoning_effort="none"`` turns off the "thinking" of models
+        that have it (gemma4: otherwise it spends the tokens thinking and the
+        answer comes back empty)."""
+        messages = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": content})
+        payload = {"model": self.model, "messages": messages,
                    "max_tokens": max_tokens or self.max_tokens}
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if seed is not None:
+            payload["seed"] = seed
+        if reasoning_effort is not None:
+            payload["reasoning_effort"] = reasoning_effort
         for attempt in range(self.retries):
             try:
                 req = urllib.request.Request(f"{self.url}/v1/chat/completions",

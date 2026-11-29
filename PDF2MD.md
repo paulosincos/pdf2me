@@ -7,7 +7,8 @@ valores ou títulos; na dúvida, não mexer e marcar `[REVISAR]` no relatório.
 
 Este guia descreve **o que cada passo faz, por que cada regra existe, onde ela
 está no código e como testar**. Pendências: [TODO.md](TODO.md).
-Instruções para agentes: [AGENTS.md](AGENTS.md). Projeto futuro de tradução:
+Instruções para agentes: [AGENTS.md](AGENTS.md). Tradução EN→PT com glossário
+oficial: §5.26 (glossário) e §5.27 (tradutor); o plano original está em
 [TRANSLATION_PLAN.md](TRANSLATION_PLAN.md).
 
 ---
@@ -56,6 +57,12 @@ py -3.12 -m venv venv
 # passos, parâmetros, motores e serviços; config final
 .\venv\Scripts\python.exe -m pdf2md steps
 .\venv\Scripts\python.exe -m pdf2md config --config configs\exemplo.json
+
+# glossário EN->PT a partir de pares de livros já convertidos (§5.26)
+.\venv\Scripts\python.exe -m pdf2md glossary glossary\pares.json [-o glossary\glossario.tsv]
+
+# tradução EN->PT de um Markdown já convertido (§5.27)
+.\venv\Scripts\python.exe -m pdf2md translate "livro.md" [--pages 10-20] [--side-by-side]
 ```
 
 `pdf2md.bat ARGS` = `python -m pdf2md ARGS` com o Python da venv, de qualquer pasta.
@@ -99,7 +106,7 @@ ou use `auto`.
 
 ```
 pdf2md/
-  cli.py          comandos convert | post | profile | steps | config
+  cli.py          comandos convert | post | profile | glossary | translate | steps | config
   pipeline.py     monta os passos a partir da config, valida, executa
   config.py       JSON com "extends" e overrides de linha de comando
   services.py     padrões e validação da seção "services" (Ollama, imagens)
@@ -114,7 +121,12 @@ pdf2md/
   vision/         ollama (cliente), ocr (rapidocr), reader (auto|ocr|model), images (medidas de pixel)
   engines/        base (contrato), markdown (lê .md pronto), docling + docling_export
   steps/pre|process|post|output/   um módulo por passo
+  steps/translate/                 passos da tradução (§5.27)
+  glossary/       comando glossary: table (TSV), sources, content, align, stats, extract (§5.26)
+  translate/      blocks, protect, lookup, direct, model, checks, cache (§5.27)
 configs/default.json               ordem e parâmetros padrão
+configs/translate.json             passos da tradução (motor markdown)
+ferramentas/avaliar_traducao.py    avaliação da tradução contra a edição oficial (§5.27)
 tests/                             testes (§7)
 ```
 
@@ -255,6 +267,7 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `images.min_triage_score` | 0.8 | nota do OCR para contar a linha |
 | `images.min_ocr_agreement` | 0.5 | fração das palavras do OCR que a transcrição deve ter |
 | `images.min_transcription` | 30 | transcrição mais curta = legenda (mantém a imagem) |
+| `glossary.*` | ver `steps` | pesos e limites do extrator de glossário (§5.26) |
 
 ### 4.4 Passos (ordem padrão)
 
@@ -290,6 +303,17 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `move_boxes` | output | tira quadro do meio de frase (com o modelo) | §5.12 |
 
 Offset automático e `profile`: §5.9 e §5.11. Ollama: §5.13.
+
+Passos da tradução (`configs/translate.json`, comando `translate`, §5.27):
+
+| Passo | Fase | O que faz |
+|---|---|---|
+| `split_segments` | post | Markdown → segmentos traduzíveis; protege a marcação em linha; `pages` |
+| `glossary_lookup` | post | carrega o TSV e acha os termos em cada segmento |
+| `translate_direct` | post | segmentos só de termos e números, sem o modelo |
+| `translate_model` | post | o resto, em lotes, pelo Ollama; confere e tenta de novo; cache |
+| `check_translation` | post | verificação final; falha → volta ao inglês com `[REVISAR]` |
+| `assemble_translation` | output | recoloca a marcação; arquivo lado a lado opcional |
 
 ## 5. Regras e limites (por passo)
 
@@ -876,6 +900,167 @@ ordem errada; só as coordenadas resolveriam (item 7 de `TODO.md`). Nem a
 frase cortada por tabela (SWADE PDF 146), que as linhas de tabela ignoradas
 fazem parecer em ordem.
 
+### 5.26 Glossário oficial EN→PT (comando `glossary`, `pdf2md/glossary/`)
+
+Monta **um glossário único** (`glossary/glossario.tsv`, fora do git) com as
+traduções oficiais, a partir de pares de livros que existem nas duas línguas,
+os dois já convertidos pelo pacote. Os pares ficam num JSON
+(`glossary/pares.json`: `label`, e para `en` e `pt` o `md`, o `pdf` e o
+`offset`; caminhos relativos ao JSON). Pares usados (2026-11-29): SWADE ↔
+Edição Aventura (Revisada), Deadlands Rule book ↔ Livro de Regras, Companion ↔
+Compêndio (as conversões EN estão em `saida_livros/en/`).
+
+**O arquivo** (`table.py`): colunas `en pt variants class gender status
+confidence source note`, cabeçalho obrigatório em qualquer ordem, `#` comenta.
+Status manuais, **nunca alterados** pelo extrator: `reviewed` (feito ou aprovado
+à mão; é o padrão de linha sem status), `keep` (não traduzir; `pt` = `en`) e
+`rejected` (par automático errado: não volta e o tradutor ignora). Status
+automáticos, **regerados a cada execução** a partir de todos os pares: `official`,
+`proposed` e `divergent` (opções separadas por ` | `; não vai ao modelo). Para
+corrigir uma linha automática, edite-a e mude o status para `reviewed`. Se o
+extrator achar outra tradução para uma linha manual, ela vai ao relatório.
+`variants`: flexões `en=pt` separadas por `;` (`Marshals=Delegados`).
+
+**Por que não pela posição**: as edições são de editoras e países diferentes
+(conteúdo a mais, ordem diferente, revisões; o Compêndio difere bastante do
+Companion), e cada uma ordena as listas fechadas (Vantagens, Complicações,
+Poderes, Perícias) em ordem alfabética na sua língua. Medido no SWADE: alinhar os
+marcadores por nível e posição dá 629 pares com capítulos certos, mas listas
+erradas ("Hard of Hearing" ↔ "Guiado"). E os marcadores EN do Deadlands são
+rasos (69 e 58, 2–3 níveis): os títulos vêm do **Markdown** convertido.
+
+**Como funciona** (cada peso e limite é parâmetro de `services.glossary`):
+
+1. **Seções** (`sources.py`): título, nível, página impressa e corpo de cada
+   título do Markdown. "Requisitos:" que virou título volta ao corpo. Grafia
+   (`recase`): o marcador de mesma página (±2) com o mesmo nome dá a grafia
+   (aceita até 2 letras de ícone na frente: "Wvampiro Ancião", "D D Vampire";
+   nunca parte de um título maior: "Dodge" não é "Improved Dodge"); título em
+   maiúsculas sem marcador toma a grafia mais frequente no texto corrido.
+2. **Casamento por conteúdo** (`content.py`), em qualquer ordem, dentro de uma
+   janela de posição relativa (`max_drift` 0,12): âncoras do corpo (dados,
+   modificadores, números, sem referências de página), linhas "Rótulo: valor",
+   marca entre parênteses aprendida ("(Smarts)" = "(Astúcia)", depois de 2
+   pares), composição ("Improved Dodge" contém "Dodge" → o par contém
+   "Esquiva"; só evidência positiva), tamanho, cognatos. Aceita só o melhor da
+   linha **e** da coluna com margem `content_min_margin` sobre o 2º, contando
+   os candidatos já casados (nunca casar por eliminação: é assim que listas
+   alfabéticas erram). No fim, cada par é reavaliado com o que foi aprendido.
+3. **Lacunas** (`align.py`): a cadeia monotônica dos pares de conteúdo limita
+   as lacunas; 1 título de cada lado = par por eliminação; mais = alinhamento
+   por sequência dentro da lacuna. Os dois só geram `proposed`.
+4. **Blocos de estatística** (`stats.py`): o vocabulário central (atributos,
+   perícias, Pace/Parry/Toughness, estágios) não está em títulos. Em cada par
+   casado por conteúdo, itens "Nome dado" e "Nome: número" com os mesmos valores
+   **na mesma ordem** (3+ seguidos: atributos) votam por posição; o resto divide
+   o voto entre os itens de mesmo valor (perícias, em ordem alfabética diferente);
+   o 1º item dos requisitos vota por posição ("Novice" = "Novato"). Votação em
+   rodadas: o que já foi decidido sai das seções. Nome que é junção de dois
+   nomes/rótulos ("Novice Power Points", "Smarts Duration": linha sem
+   separador) fica de fora.
+5. **Termos** (`extract.py`): limpeza do título (marcas de lista, escapes,
+   "3. ", letra de ícone "cDevil", "Capítulo Cinco:", " Chapter", artigo inicial
+   dos dois lados: "The Agency" = "A Agência" → "Agency" = "Agência", porque o
+   artigo se contrai em "da Agência"); título que não é termo vai ao relatório
+   (frase, exemplo, mais de 8 palavras, PT em minúscula "de Liderança", PT
+   terminado em preposição "O Fim da Guerra das"). `official` = casado por
+   conteúdo com nota ≥ `official_score` e mesmo número (singular/plural) nos
+   dois títulos ("Android" = "Androides" desce para `proposed`). Junção entre
+   pares e livros: mesma tradução junta as fontes; uma `official` vence as
+   `proposed` diferentes (vão à nota); sem `official`, vence a evidência
+   estritamente mais forte (votos/conteúdo > eliminação > ordem); senão
+   `divergent`.
+
+**Medido** (2026-11-29, 3 pares, 981 termos: 438 `official`, 538 `proposed`, 5
+`divergent`):
+
+| Conjunto | Precisão | Observação |
+|---|---|---|
+| `official` do Deadlands (167, conferidos todos) | ~100% do par | erros eram de limpeza de título, corrigidos (números de passo, letra de ícone, sufixo "Chapter") |
+| `official` do SWADE (~233, conferidos todos) | 232/233 | "Vampire" = "Urso": corpo trocado na própria conversão EN |
+| `proposed` do Deadlands (amostra de 75) | 66/75 (88%) | erros concentrados em "par pela ordem"; a confiança não separa certos de errados |
+| blocos de estatística | todos certos menos "Str" e "Self Duration" (`proposed`) | Agility, Smarts, Spirit, Strength, Vigor, Pace = Movimentação, Toughness = Resistência, Novice = Novato... `official` |
+
+Por isso o tradutor usa só `official`, `reviewed` e `keep` (`proposed` só com
+`--include-proposed`). Perícias como Fighting = Lutar, Notice = Perceber e
+Shooting = Atirar saem certas, mas `proposed` (votos insuficientes): vale
+revisá-las e marcar `reviewed`.
+
+### 5.27 Tradução EN→PT (comando `translate`, `pdf2md/translate/`, `steps/translate/`)
+
+`python -m pdf2md translate livro.md` grava `livro.pt.md` e
+`livro.pt.relatorio.txt` (e, com `--side-by-side`, `livro.lado-a-lado.md`, com o
+original citado acima de cada trecho traduzido). Opções: `--glossary`,
+`--pages A-B` (páginas impressas; saída `livro.pA-B.pt.md`), `--model`,
+`--include-proposed`, `--no-cache`. São passos comuns do pipeline (config
+`translate`, motor `markdown`), então `--set passo.param=V` vale.
+
+- **Segmentos** (`blocks.py`): o texto é cortado nas linhas em branco (os
+  separadores ficam) e cada pedaço vira segmentos com prefixo e sufixo (`#`,
+  `- `, `> `, `|`): a remontagem sem tradução é **idêntica byte a byte**
+  (conferido nos 7 livros convertidos, 33.065 segmentos). Marcador de página,
+  imagem e "2d6+1" sozinho não vão ao modelo.
+- **Marcação** (`protect.py`): ênfase vira `<b>…</b>`/`<i>…</i>` (o modelo traduz
+  dentro), link `<aN>texto</aN>`; imagem, código, wikilink e HTML viram `<xN/>`.
+  Ida e volta idêntica nos 33.065 segmentos.
+- **Termos** (`lookup.py`): só com a maiúscula do glossário ou em maiúsculas
+  ("fear" numa frase não é o poder Fear); o mais longo primeiro; plural inglês
+  e variantes. Termo de uma palavra no início de frase é só dica (a maiúscula
+  não prova nada: "Quick thinking"). Divergentes não vão ao modelo (relatório).
+- **Sem o modelo** (`direct.py`): segmento só de termos, números, dados,
+  pontuação e conectivos (`and` → `e`) é traduzido por substituição ("Pace: 6;
+  Parry: 4"). Dois termos colados só por espaço formam outra expressão ("Ghoul
+  Burrow Complications" não é "Carniçal Cavar Contratempos") e vão ao modelo;
+  plural sem variante também.
+- **Modelo** (`model.py`, `translate_model`): lotes da mesma seção (até 300
+  palavras, 20 itens) em lista JSON, com o título da seção, o trecho anterior já
+  traduzido (contexto, não traduzir) e só os termos do lote; temperatura 0,
+  semente 1. `reasoning_effort: "none"` é obrigatório no `gemma:gen` (gemma4 com
+  "thinking"): sem ele o modelo gasta os tokens pensando e devolve vazio.
+  Resposta que não é lista do mesmo tamanho = falha do lote (nunca adivinhada).
+- **Verificações** (`checks.py`, parâmetros em `check_translation`): mesmas
+  marcas; mesmos números, dados e modificadores ("século XVIII" = "18th
+  century"); termos cobrados com a tradução do glossário (aceita flexão e
+  artigo contraído); no máximo 2 palavras inglesas comuns; tamanho PT/EN entre
+  0,8 e 1,7 (≥ 12 palavras); não voltar igual (exceto entrada de índice: só
+  nomes e números, "Jesse James 180"). Falha → nova tentativa com o
+  problema no prompt → falha de novo → **fica o original em inglês** e o
+  relatório traz `[REVISAR]` com a tentativa. Ollama fora do ar num lote: o lote
+  fica em inglês e a tradução continua.
+- **Cache** (`cache.py`): `.cache_traducao/<livro>/<modelo>.jsonl`, chave =
+  modelo, versão do prompt, texto protegido e termos do glossário do segmento.
+  Só traduções aprovadas entram; uma execução interrompida retoma; mudar uma
+  linha do glossário refaz só os segmentos que a usam.
+
+**Medido** (2026-11-29):
+
+- Razão de tamanho PT/EN nas edições oficiais (seções casadas por conteúdo):
+  mediana 1,12; por parágrafo p5 0,77, p95 1,54 (1.334 pares); por seção p5
+  1,01, p95 1,24 (487). Limites 0,8–1,7.
+- Velocidade: ~9 s por lote de 300 palavras (`gemma:gen`).
+- Avaliação (`ferramentas/avaliar_traducao.py`: chrF contra o texto oficial, só
+  nas seções casadas por conteúdo; títulos fora, porque o glossário veio dos
+  mesmos livros):
+
+| Trecho | Modelo | chrF | Termos do glossário | Recusados |
+|---|---|---|---|---|
+| Deadlands pág. 39–46 (inglês sem traduzir: 31,1%) | `gemma:gen` | **78,3%** | 8/8 | 0 |
+| | `qwen:gen` | 77,8% | 8/8 | 1 |
+| | `gemma4:12b` | 77,6% | 8/8 | 0 |
+| SWADE pág. 97–104 (inglês: 28,9%) | `gemma:gen` | **73,9%** | 44/44 | 2 |
+| | `qwen:gen` | 72,2% | 44/44 | 6 |
+| | `gemma4:12b` | 73,0% | 44/44 | 2 |
+
+  Fica o `gemma:gen` (melhor nos dois trechos).
+- **Hell on the High Plains inteiro** (`saida_livros/traducao/`, 110 mil
+  palavras, 46 min): 3.777 segmentos, 205 sem o modelo, 2.401 ocorrências de
+  termos do glossário, **39 recusados (1%)** e mantidos em inglês. Na 1ª
+  execução eram 107; 58 eram entradas de índice que voltavam iguais (regra
+  acima). Os restantes: nomes que voltam iguais sem número ("c Kentucky Pete"),
+  nomes próprios que contêm um termo ("Buffalo Bill", "Law & Order Party",
+  "Forest Fire" = "Incêndio Florestal") e 2 marcas `<b>` a mais. Reexecutar com
+  o cache levou 74 s.
+
 ## 6. Livros de teste
 
 PDFs em `exemplos_pdfs/` (fora do git).
@@ -888,6 +1073,9 @@ PDFs em `exemplos_pdfs/` (fora do git).
 | Deadlands - Hell on the High Plains | 2 | 79, 2 níveis | 9–16, 17–40 | marcadores rasos + fonte, soldado não detectado pelo Docling, cabeçalho de capítulo montado, página sem itens |
 | Tormenta 20 - Jogo do Ano | 6 | nenhum | 18–28, 145–152, 286–294 | modo só-fonte, aberturas de capítulo, tabelas do Docling, falso quadro (Elfo) |
 | Numenera - Descoberta | 1 | 1396, 6 níveis (Partes) | 22–30, 94–101, 222–230, 273–278 | Partes em `#`, criaturas com nível no título, tabelas, Lista de Cifras desalinhada |
+| (Eng) SWADE | 1 | 735, 5 níveis | livro inteiro | par do glossário (§5.26); Docling com menos quebras de página que páginas (§9) |
+| (Eng) Deadlands - Rule book (SWADE) | 2 | 69, 2 níveis | livro inteiro | par do glossário; marcadores rasos |
+| (Eng) Deadlands - Companion (SWADE) | 2 | 58, 3 níveis | livro inteiro | par do glossário; conteúdo diferente do Compêndio |
 
 
 ## 7. Testes
@@ -899,12 +1087,13 @@ Sem eles, os testes de regressão são pulados.
 
 | Comando | Tempo | O que confere |
 |---|---|---|
-| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23), avisos de texto ausente e fora de ordem (§5.24–5.25), travas de fidelidade (trava do PDF nas uniões, marca d'água fora do relatório, falsos títulos e rótulos), linha de comando e novas tentativas do Ollama. Só texto inventado: rodam num clone limpo |
+| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama tests.test_glossary tests.test_translate` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23), avisos de texto ausente e fora de ordem (§5.24–5.25), travas de fidelidade (trava do PDF nas uniões, marca d'água fora do relatório, falsos títulos e rótulos), linha de comando e novas tentativas do Ollama, glossário (TSV, mescla, alinhamento, lista em outra ordem, votos de estatística, limpeza de títulos; §5.26) e tradutor (segmentos e marcação ida e volta, termos, tradução direta, verificações, tradução inteira com modelo falso e cache; §5.27). Só texto inventado: rodam num clone limpo |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` nos 4 livros = `tests/golden/post/` (Markdown e relatório, byte a byte); passos desligados = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
 | `python -m unittest tests.test_regression_fake_docling` | ~2 min | conversão inteira com o motor `docling` sobre um **Docling falso** (`tests/fake_docling.py`: documento montado com páginas, imagens e caixas reais do PDF; OCR e modelo falsos e determinísticos) = `golden/fake_docling/`. Roda todo o código de motor, figuras e quadros sem Docling nem Ollama. `PDF2MD_FAKE_CASE=0\|1\|2` roda um caso só. Na venv com o Docling real, cada caso roda num subprocesso que esconde o Docling |
 | `python -m unittest discover -s tests -t .` | ~6 min | tudo |
 | `python -m tests.excerpts [filtro] [--images ocr]` | minutos por trecho | **conversão real** (Docling + Ollama) dos trechos de teste, com o que observar em cada um; saída em `tests/runs/` |
+| `python ferramentas/avaliar_traducao.py glossary/pares.json RÓTULO TRADUZIDO.pt.md A-B` | segundos (mais a tradução) | qualidade da tradução contra a edição oficial (§5.27): traduza antes o mesmo trecho com `translate --pages A-B` |
 
 As referências de `tests/golden/` são as saídas do protótipo `converter_v2.py`
 (o pacote é idêntico a ele). Depois de uma mudança **intencional** de
@@ -1126,3 +1315,31 @@ em `tests/runs/ckpt/` (fora do git).
   unidos. A lista completa e o que ficou pendente estão em
   `saida_livros/2026-11-29/PENDENTES.md`. **Uma reconversão desfaz essas
   correções.** As regras que elas sugerem estão em `TODO.md` (itens 3, 5 e 6).
+- **Exportação página por página quando as quebras não batem** (2026-11-29,
+  `docling_export`, parâmetro `per_page_on_mismatch` do motor): no SWADE em
+  inglês o Docling gerou 201 quebras de página para 210 páginas (páginas sem
+  itens não geram quebra), e o código só avisava: os marcadores `📄 Pág.` saíram
+  2 páginas atrasados, o `insert_missing_headings` pôs títulos dos marcadores
+  sobre o corpo de outras Vantagens ("Free Runner" sobre Steady Hands) e o
+  relatório teve 1.296 itens. Agora, só nesse caso, cada página é exportada à
+  parte (`export_to_markdown(page_no=n)`): 120 itens. Custo aceito: nesse caso
+  raro uma tabela que atravessa a página pode partir (o motivo do 1º item deste
+  histórico). Quando as quebras batem nada muda: referências idênticas
+  (`post`, Docling falso).
+- **Glossário único, em TSV, regerado a cada execução** (2026-11-29, decisão do
+  usuário; §5.26): um arquivo só, fácil de editar à mão (muitas vezes feito do
+  zero). As linhas automáticas são regeradas para que um par errado de uma
+  execução antiga não fique para sempre; as manuais (`reviewed`, `keep`,
+  `rejected`) nunca mudam. Linguagem inclusiva: sem regra própria, segue o
+  glossário (no SWADE PT, "Mestre" 288 vezes, "quem mestra" 3).
+- **Casar por conteúdo antes da ordem** (2026-11-29, §5.26): a 1ª versão alinhava
+  por sequência e casava as listas por árvore de títulos; os níveis dos títulos
+  EN eram irregulares e as listas alfabéticas casavam errado. A 2ª casa por
+  conteúdo em qualquer ordem e usa a ordem só nas lacunas. A margem passou a
+  contar os candidatos já casados (casar por eliminação errava "Free Runner" =
+  "Mãos Firmes") e a composição ficou só positiva ("Queda" = Falling dentro de
+  "Duro na Queda" desfazia "Tough as Nails").
+- **Tradutor: falha fica em inglês** (2026-11-29, decisão do usuário; §5.27):
+  na dúvida, nenhuma regra errada em português; a tentativa vai ao relatório.
+  Linhas só de termos e números saem sem o modelo (decisão do usuário). Modelo
+  escolhido pela avaliação: `gemma:gen`.

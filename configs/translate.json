@@ -1,0 +1,13 @@
+{
+  "engine": {"name": "markdown", "params": {}},
+  "steps": [
+    {"name": "split_segments"},
+    {"name": "glossary_lookup"},
+    {"name": "translate_direct"},
+    {"name": "translate_model"},
+    {"name": "check_translation"},
+    {"name": "assemble_translation"}
+  ],
+  "services": {"ollama": {"timeout": 600, "max_tokens": 6000}},
+  "report": {"level": "review"}
+}

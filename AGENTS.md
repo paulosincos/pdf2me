@@ -20,11 +20,13 @@ onde os Markdowns são usados está fora do escopo.
 | `PDF2MD.md` | Guia de manutenção: uso, arquitetura, configuração, regras e limites de cada passo (com os valores medidos), testes, limitações, histórico de decisões |
 | `README.md` | Visão geral, início rápido, como colaborar e roadmap (em inglês) |
 | `TODO.md` | Pendências (em inglês): ideias combinadas e problemas conhecidos, para implementar depois |
-| `TRANSLATION_PLAN.md` | Plano (não iniciado, em inglês) de dicionário oficial e tradução de Markdown com o modelo local |
+| `TRANSLATION_PLAN.md` | Plano original (em inglês) do glossário e da tradução; o que foi feito está em `PDF2MD.md` §5.26–5.27 |
+| `glossary/` | `pares.json` (pares de livros EN/PT) e `glossario.tsv` (glossário único); fora do git |
+| `.cache_traducao/` | cache da tradução por segmento; fora do git |
 | `tests/` | Testes (`PDF2MD.md` §7); `tests/reference/` e `tests/golden/` são texto de livros, fora do git |
 | `exemplos_pdfs/` | PDFs de teste (fora do git: direitos autorais); tabela em `PDF2MD.md` §6 |
 | `pdf2md.bat` | `venv\Scripts\python.exe -m pdf2md` de qualquer pasta |
-| `ferramentas/` | `pdfgrep.py` (busca no texto do PDF), `rodar_livros.sh [pasta]` (converte SWADE, Livro de Regras, Compêndio, Hell e The Abominable, um de cada vez) |
+| `ferramentas/` | `pdfgrep.py` (busca no texto do PDF), `rodar_livros.sh [pasta]` (converte SWADE, Livro de Regras, Compêndio, Hell e The Abominable, um de cada vez), `avaliar_traducao.py` (tradução × edição oficial) |
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
 | `saida_livros/` | Conversões completas, fora do git |
 
@@ -45,6 +47,11 @@ onde os Markdowns são usados está fora do escopo.
   (`PDF2MD.md` §9): uma reconversão desfaz as correções.
 - Pontos de retomada do Docling dos 12 trechos de teste em `tests/runs/ckpt/`
   (fora do git): rodam os passos de novo sem converter (`PDF2MD.md` §7).
+- **Tradução EN→PT** (2026-11-29): comandos `glossary` (glossário único em
+  `glossary/glossario.tsv`, a partir de SWADE, Deadlands Rule book e Companion
+  em inglês, convertidos em `saida_livros/en/`) e `translate` (modelo
+  `gemma:gen`, escolhido pela avaliação). Tradução completa do Hell on the High
+  Plains em `saida_livros/traducao/`. Ver `PDF2MD.md` §5.26–5.27.
 - Próximos itens: tabela do topo de `TODO.md` (dois itens aguardam só a
   decisão do usuário de ligar). Item concluído sai de `TODO.md`, vira seção em `PDF2MD.md` §5 (e linha em §4.4 se for passo
   novo) e atualiza o Roadmap do `README.md`. `README.md`, `TODO.md` e
@@ -102,6 +109,7 @@ onde os Markdowns são usados está fora do escopo.
 1. Ler `PDF2MD.md` e `TODO.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
    tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text
-   tests.test_out_of_order tests.test_rules tests.test_cli_ollama`) e a regressão do `post`
+   tests.test_out_of_order tests.test_rules tests.test_cli_ollama tests.test_glossary
+   tests.test_translate`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item de `TODO.md` que o usuário escolher.

@@ -1,6 +1,25 @@
 # Plan: Markdown translation with an official glossary
 
-Status: **planned, not started** (discussed on 2026-11-28).
+Status: **implemented on 2026-11-29** (discussed on 2026-11-28). What was
+built, the measurements and the decisions are in `PDF2MD.md` §5.26 (glossary)
+and §5.27 (translator); open points in `TODO.md` item 13. This file keeps the
+original plan. Decisions taken on 2026-11-29 that change it:
+
+- **One glossary** (`glossary/glossario.tsv`), not one per system or setting,
+  easy to edit by hand; the do-not-translate list is the status `keep`, and a
+  wrong automatic pair is blocked with `rejected`. Automatic rows are
+  regenerated on every run; manual rows are never touched.
+- **Inclusive language** (§2.4, §5): no rule of its own; the translator follows
+  the glossary.
+- **Alignment** (§1.2): headings are matched by content in any order first (not
+  by sequence), and the stat blocks are a source of terms by votes (the core
+  vocabulary is not in headings). Pairs: SWADE, Deadlands core and Companion.
+- **Translator**: segments made only of glossary terms and numbers are
+  translated without the model; a segment that still fails the checks after
+  the retry stays in English (attempt in the report); the side-by-side file is
+  optional; the first full book translated is Hell on the High Plains.
+- **Model**: `gemma:gen`, chosen by the evaluation of §3 (it needs
+  `reasoning_effort: "none"`).
 
 **Goal.** Take a Markdown file already extracted by the `pdf2md` package and
 produce a translated copy, e.g. from English to Portuguese. The translation is
@@ -228,10 +247,11 @@ The parallel books are also a **test set**:
 4. Evaluation on one chapter (§3) and model/prompt tuning.
 5. Document it in `PDF2MD.md` (or a guide of its own) and add tests in `tests/`.
 
-## 5. Open questions
+## 5. Open questions (answered on 2026-11-29)
 
-- Which EN/PT book pairs are available? (SWADE core, Deadlands core,
-  Compêndio…)
-- Should the glossary be per system (SWADE), per setting (Deadlands) or layered,
-  with the setting overriding the system?
-- Should RetroPunk's inclusive language always be followed, or be an option?
+- Which EN/PT book pairs are available? SWADE, Deadlands core and Companion
+  (the Companion differs from the Compêndio; the SWADE editions may be of
+  different revisions).
+- Should the glossary be per system, per setting or layered? **One glossary.**
+- Should RetroPunk's inclusive language always be followed? **No rule: follow
+  the glossary.**

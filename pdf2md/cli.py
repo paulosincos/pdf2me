@@ -32,8 +32,8 @@ from .context import Context
 from .step import PHASES, REGISTRY
 
 
-def _common(p):
-    p.add_argument("--config", default="default")
+def _common(p, config="default"):
+    p.add_argument("--config", default=config)
     p.add_argument("--offset")
     p.add_argument("--set", action="append", default=[], metavar="STEP.PARAM=VALUE")
     p.add_argument("--enable", action="append", default=[], metavar="STEP")
@@ -69,6 +69,16 @@ def build_parser():
     g.add_argument("-o", "--output", type=Path, default=Path("glossary/glossario.tsv"))
     g.add_argument("--config", default="default")
     g.add_argument("--service", action="append", default=[], metavar="glossary.KEY=VALUE")
+    t = sub.add_parser("translate", help="traduz um Markdown já convertido (EN->PT) com o glossário")
+    t.add_argument("markdown", type=Path)
+    t.add_argument("-o", "--output", type=Path, help="padrão: <nome>.pt.md ao lado do original")
+    t.add_argument("--glossary", type=Path, help="padrão: glossary/glossario.tsv")
+    t.add_argument("--pages", help="só as páginas impressas A-B, ex. 10-20")
+    t.add_argument("--include-proposed", action="store_true",
+                   help="usa também os termos 'proposed' do glossário")
+    t.add_argument("--no-cache", action="store_true")
+    t.add_argument("--side-by-side", action="store_true", help="grava também <nome>.lado-a-lado.md")
+    _common(t, config="translate")
     sub.add_parser("steps", help="lista os passos e seus parâmetros")
     k = sub.add_parser("config", help="mostra a config final (com extends e overrides)")
     _common(k)
@@ -193,6 +203,32 @@ def main(argv=None) -> int:
                 target.write_text(text + "\n", encoding="utf-8")
                 print(f"\nPerfil salvo em: {target}")
             return 0
+        if args.command == "translate":
+            md = args.markdown.resolve()
+            if not md.is_file():
+                raise FileNotFoundError(f"Markdown não encontrado: {md}")
+            cfg = _load_config(args, engine="markdown", engine_params={"path": str(md)})
+            steps = {s["name"]: s for s in cfg["steps"]}
+
+            def put(step, key, value):
+                if step not in steps:
+                    raise ConfigError(f"a config não tem o passo {step}")
+                steps[step].setdefault("params", {})[key] = value
+            if args.glossary:
+                put("glossary_lookup", "path", str(args.glossary))
+            if args.pages:
+                put("split_segments", "pages", args.pages)
+            if args.include_proposed:
+                put("glossary_lookup", "include_proposed", True)
+            if args.no_cache:
+                put("translate_model", "cache_dir", "")
+            if args.side_by_side:
+                put("assemble_translation", "side_by_side", True)
+            ctx = Context(pdf_path=None, config=cfg)
+            ctx.data["source_name"] = md.name
+            suffix = f".p{args.pages}" if args.pages else ""
+            out = args.output or md.with_name(f"{md.stem}{suffix}.pt.md")
+            return _run(cfg, ctx, out.resolve())
         if args.command == "glossary":
             from .glossary.extract import run as run_glossary
             from .services import resolve

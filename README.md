@@ -44,7 +44,7 @@ After `pip install -e .` there is also a `pdf2md` command.
 To check the installation without any PDF (seconds):
 
 ```shell
-.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama
+.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama tests.test_glossary tests.test_translate
 ```
 
 ## Usage
@@ -138,11 +138,12 @@ order, before running. Details of each step and the reason for every threshold:
 |---|---|
 | `pdf2md/` | the package: `cli.py`, `pipeline.py`, `config.py`, `step.py`, `report.py` |
 | `pdf2md/steps/{pre,process,post,output}/` | one module per step |
+| `pdf2md/glossary/`, `pdf2md/translate/`, `pdf2md/steps/translate/` | glossary extractor and translator (`configs/translate.json`) |
 | `pdf2md/engines/` | engines: `docling` and `markdown` (reads a ready `.md`) |
 | `pdf2md/pdf/`, `pdf2md/vision/` | PDF reading (pypdf); OCR, Ollama and figure reading |
 | `configs/default.json` | default order and parameters of the steps |
 | `tests/` | unit and regression tests |
-| `ferramentas/` | `pdfgrep.py` (search the PDF text), `rodar_livros.sh` (converts the reference books) |
+| `ferramentas/` | `pdfgrep.py` (search the PDF text), `rodar_livros.sh` (converts the reference books), `avaliar_traducao.py` (translation vs. the official edition) |
 | `prompts/markdown/` | prompts for manual review of a converted Markdown (not used by the package) |
 
 **Outside git** (copyright): `exemplos_pdfs/` (test PDFs), `tests/reference/` and
@@ -210,9 +211,13 @@ Summary of [TODO.md](TODO.md) (2026-11-29).
 - Detect boxes that do not start with their title.
 - Let the local model decide ambiguous cases already marked `[REVISAR]`.
 
-**Separate project, not started:** Markdown translation with an official
-glossary extracted from books available in both languages
-([TRANSLATION_PLAN.md](TRANSLATION_PLAN.md)).
+**Translation EN → PT (done, 2026-11-29):** `pdf2md glossary` builds a single
+TSV glossary of official terms from books available in both languages (headings
+matched by content, stat blocks by votes), and `pdf2md translate` translates a
+converted Markdown with the local model, using the glossary, automatic checks
+and a per-segment cache (`PDF2MD.md` §5.26–5.27). Open items in
+[TODO.md](TODO.md) (translation section); the original plan is in
+[TRANSLATION_PLAN.md](TRANSLATION_PLAN.md).
 
 ## License
 

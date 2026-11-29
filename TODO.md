@@ -27,6 +27,7 @@ user's go-ahead ("implemente") before large or risky changes.
 | 10 | Boxes that do not start with their title | limitation, no defined solution |
 | 11 | Ambiguous cases decided by the model | idea |
 | 12 | Test coverage: one more fake-Docling case | infrastructure, optional |
+| 13 | Translation follow-ups (glossary review, model-checked pairs, running-text terms) | improvements, after the user reviews the Hell translation |
 | — | Small items (`profile` threshold suggestion, `config` validation) | cleanup |
 | — | Checks for the next reconversion | validation |
 
@@ -253,6 +254,35 @@ is low risk.
 Structural gaps to keep in mind: the golden files detect change, not error (they
 are the prototype's outputs); without the files outside git, a clean clone only
 runs the unit tests.
+
+## 13. Translation follow-ups
+
+The glossary extractor and the translator are done (`PDF2MD.md` §5.26–5.27).
+Open points, by expected value:
+
+- **User review of the glossary.** Several core skills come out right but as
+  `proposed` (Fighting = Lutar, Notice = Perceber, Shooting = Atirar, Persuasion
+  = Persuadir, Common Knowledge = Conhecimento Geral): too few votes. Marking
+  them `reviewed` makes the translator enforce them. The 5 `divergent` rows and
+  the `[REVISAR]` lines of `glossary/glossario.relatorio.txt` need a decision.
+- **Model-checked pairs.** Pairs "by position" (`proposed`, ~88% right in the
+  Deadlands sample) could be confirmed by the model: give it the EN heading with
+  its first sentence and the PT candidates of the gap, accept only an exact pick
+  of an existing PT heading. Measure on the hand-checked sample first.
+- **Terms in running text** (plan §1.2.6): the model proposes pairs from
+  paragraphs already aligned by content (always `proposed`). Would catch terms
+  that are never headings nor stat items (Benny, Shaken, Wild Card...).
+- **Tables as a whole** (plan §2.1): today the cells of a table go in the
+  section batches like any segment; sending the table as one JSON would keep the
+  same term the same inside it. Measure on the Hell tables first.
+- **Proper names that contain a term** ("Buffalo Bill", "Law & Order Party",
+  "Forest Fire"): the check requires the term's translation, so the segment
+  stays in English (about half of the 39 refusals in Hell). Idea: a `keep`
+  row per name, or skip the check when the term is part of a longer
+  capitalised name. Also: the agreement slips seen in Hell ("aqueles bando").
+- **Headings left untranslated by the model** ("Area Effect Attacks", "Firing
+  Into Melee" in a SWADE test): they stay in English with `[REVISAR]`. A retry
+  with the heading alone and an explicit "this is a heading" might fix them.
 
 ## Small items
 
