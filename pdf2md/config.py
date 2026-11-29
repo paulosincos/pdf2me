@@ -7,7 +7,8 @@ Format (see configs/default.json)::
       "engine": {"name": "docling", "params": {...}},
       "steps": [ {"name": "...", "enabled": true, "params": {...}}, ... ],
       "services": {"ollama": {...}, "images": {...}},   # see services.py
-      "offset": "auto"                  # optional; PDF page - printed page
+      "offset": "auto",                 # optional; PDF page - printed page
+      "report": {"level": "review"}     # optional; "review" (default) or "all"
     }
 
 In a config that ``extends`` another one:
@@ -60,6 +61,8 @@ def load(ref: str | Path = "default", _seen: tuple = ()) -> dict:
     cfg.setdefault("services", {})
     if "offset" in raw:
         cfg["offset"] = raw["offset"]
+    if "extends" not in raw and "report" in raw:
+        cfg["report"] = dict(raw["report"])
     for s in cfg["steps"]:
         s.setdefault("enabled", True)
         s.setdefault("params", {})
@@ -79,6 +82,8 @@ def merge(base: dict, over: dict) -> dict:
         cfg.setdefault("services", {}).setdefault(section, {}).update(values)
     if "offset" in over:
         cfg["offset"] = over["offset"]
+    if "report" in over:
+        cfg.setdefault("report", {}).update(over["report"])
     steps = over.get("steps")
     if isinstance(steps, list):
         cfg["steps"] = copy.deepcopy(steps)
@@ -91,6 +96,19 @@ def merge(base: dict, over: dict) -> dict:
                 by_name[name]["enabled"] = change["enabled"]
             by_name[name].setdefault("params", {}).update(change.get("params", {}))
     return cfg
+
+
+def report_level(cfg: dict) -> str:
+    """Report verbosity: "review" (default, only [REVISAR] items) or "all"."""
+    from .report import LEVELS
+    rep = cfg.get("report") or {}
+    unknown = set(rep) - {"level"}
+    if unknown:
+        raise ConfigError(f"report: chave(s) desconhecida(s): {sorted(unknown)}")
+    level = rep.get("level", "review")
+    if level not in LEVELS:
+        raise ConfigError(f"report.level deve ser {' ou '.join(LEVELS)}, recebeu {level!r}")
+    return level
 
 
 def apply_overrides(cfg: dict, *, sets=(), enable=(), disable=(), engine=None,

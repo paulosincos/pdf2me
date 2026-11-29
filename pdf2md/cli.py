@@ -15,6 +15,7 @@ Options shared by convert/post/config:
     --service SECTION.KEY=VALUE   e.g. ollama.model=gemma:gen, images.mode=ocr
     --images auto|ocr|model  shortcut for --service images.mode=...
     --model NAME             shortcut for --service ollama.model=...
+    --report review|all      report verbosity (default: config "report.level", else review)
 """
 
 from __future__ import annotations
@@ -41,6 +42,8 @@ def _common(p):
     p.add_argument("--service", action="append", default=[], metavar="SECTION.KEY=VALUE")
     p.add_argument("--images", choices=("auto", "ocr", "model"))
     p.add_argument("--model")
+    p.add_argument("--report", choices=("review", "all"),
+                   help="relatório: só os itens [REVISAR] (padrão) ou todas as alterações")
 
 
 def build_parser():
@@ -92,6 +95,9 @@ def _load_config(args, engine=None, engine_params=None):
                                      engine=engine, engine_params=params, services=services)
     if args.offset is not None:
         cfg["offset"] = args.offset
+    if args.report:
+        cfg.setdefault("report", {})["level"] = args.report
+    config_mod.report_level(cfg)         # validate early
     from .services import resolve
     resolve(cfg)                         # validate services early
     return cfg
@@ -155,7 +161,7 @@ def _run(cfg, ctx, out_md: Path) -> int:
     t0 = time.perf_counter()
     doc = pipe.run(ctx)
     out_md.write_text(doc.text, encoding="utf-8")
-    txt, _ = ctx.report.write(out_md)
+    txt, _ = ctx.report.write(out_md, config_mod.report_level(cfg))
     print(f"Concluído em {time.perf_counter() - t0:.1f} s. Markdown salvo em: {out_md}")
     print(f"Relatório: {txt} ({len(ctx.report.entries)} alterações, "
           f"{ctx.report.review_count} para revisar)")

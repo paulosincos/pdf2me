@@ -2,7 +2,8 @@
 
 Entries keep the step that produced them. Written as plain text (one line per
 entry, ``[REVISAR]`` prefix for review items - same format as the v2 report)
-and as JSON Lines for tooling.
+and as JSON Lines for tooling. By default only the review items are written
+(config ``"report": {"level": "review"}``); ``"all"`` writes every change.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 from .text import RE_BOX_MARK
 
 REVIEW_PREFIX = "[REVISAR] "
+LEVELS = ("review", "all")
 
 
 @dataclass
@@ -51,13 +53,24 @@ class Report:
     def review_count(self) -> int:
         return sum(e.review for e in self.entries)
 
-    def to_text(self) -> str:
-        return "\n".join(e.as_text() for e in self.entries) + "\n"
+    def to_text(self, entries: list[Entry] | None = None) -> str:
+        entries = self.entries if entries is None else entries
+        return "\n".join(e.as_text() for e in entries) + "\n"
 
-    def write(self, base: Path) -> tuple[Path, Path]:
+    def write(self, base: Path, level: str = "review") -> tuple[Path, Path]:
+        """``level``: "review" writes only the review items (default); "all" writes
+        every change, too (PDF2MD.md §4.1)."""
+        if level not in LEVELS:
+            raise ValueError(f"nível do relatório deve ser {' ou '.join(LEVELS)}, recebeu {level!r}")
+        entries = self.entries if level == "all" else [e for e in self.entries if e.review]
         txt = base.with_suffix(".relatorio.txt")
         jsonl = base.with_suffix(".relatorio.jsonl")
-        txt.write_text(self.to_text(), encoding="utf-8")
+        text = self.to_text(entries)
+        if level != "all":
+            omitted = len(self.entries) - len(entries)
+            text = (f"# {len(entries)} itens para revisar; {omitted} alterações automáticas "
+                    f"omitidas (veja tudo com --report all)\n") + text
+        txt.write_text(text, encoding="utf-8")
         jsonl.write_text("".join(json.dumps(asdict(e), ensure_ascii=False) + "\n"
-                                 for e in self.entries), encoding="utf-8")
+                                 for e in entries), encoding="utf-8")
         return txt, jsonl

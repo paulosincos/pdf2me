@@ -51,7 +51,8 @@ class Step:
         for key, value in overrides.items():
             default = values[key]
             if isinstance(default, bool) != isinstance(value, bool) or (
-                    isinstance(default, (int, float)) and not isinstance(value, (int, float))):
+                    isinstance(default, (int, float)) and not isinstance(value, (int, float))) or (
+                    isinstance(default, list) != isinstance(value, list)):
                 raise ValueError(f"passo '{self.name}': '{key}' deve ser do tipo "
                                  f"{type(default).__name__}, recebeu {value!r}")
             values[key] = float(value) if isinstance(default, float) else value

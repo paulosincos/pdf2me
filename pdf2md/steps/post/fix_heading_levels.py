@@ -13,6 +13,11 @@ For each heading line, in this order:
    heading);
 6. otherwise: ``#`` stays; deeper headings get "last level + 1" for review.
 
+Then (``join_part_labels``): a "PARTE 2:" label, bold or plain, followed only
+by blank lines and a heading is joined to it ("# PARTE 2: PERSONAGENS";
+Numenera PDF 22 and 222). "CHAPTER 1" without ":" (Hell on the High Plains) is
+left alone.
+
 Port of v2 ``corrigir_titulos``.
 """
 
@@ -34,7 +39,11 @@ class FixHeadingLevels(Step):
     phase = "post"
     view = "pages"
     description = "Ajusta o nível dos títulos (marcadores, fonte, abertura de capítulo) e desfaz falsos títulos."
-    params = {"continuation_max_line": 6}   # continuation header only in the first lines of a page
+    params = {
+        "continuation_max_line": 6,   # continuation header only in the first lines of a page
+        "join_part_labels": True,     # "PARTE 2:" + "# PERSONAGENS" -> "# PARTE 2: PERSONAGENS"
+        "part_label_words": ["PARTE", "PART", "CAPÍTULO", "CAPITULO", "CHAPTER", "LIVRO", "BOOK"],
+    }
     requires = {"fonts"}
     uses = {"bookmarks"}
 
@@ -129,4 +138,33 @@ class FixHeadingLevels(Step):
                     if new != line:
                         rep.review(f"Pág. PDF {pg}: título sem marcador, nível relativo  '{line}' -> '{new}'")
                     lines[i] = new
+        if self.p.join_part_labels:
+            self._join_part_labels(doc, rep)
         return doc
+
+    def _join_part_labels(self, doc, rep):
+        """'PARTE 2:' (bold or plain) right before a heading -> '# PARTE 2: PERSONAGENS'.
+
+        Only blank lines may separate the two; the label must end in ':' and be
+        one of ``part_label_words`` + a number (Numenera PDF 22 and 222).
+        """
+        words = "|".join(re.escape(w) for w in self.p.part_label_words)
+        rx = re.compile(rf"(?i)^(?:\*\*)?((?:{words})\s+(?:\d{{1,2}}|[IVXL]{{1,5}}):)(?:\*\*)?$")
+        for page in doc.pages:
+            lines = page.lines
+            for i, line in enumerate(lines):
+                m = rx.match(line.strip())
+                if not m:
+                    continue
+                j = i + 1
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                h = RE_HEADING.match(lines[j]) if j < len(lines) else None
+                if not h:
+                    continue
+                new = f"{h.group(1)} {m.group(1)} {h.group(2).strip()}"
+                rep.add(f"Pág. PDF {page.pdf_page}: rótulo de parte juntado ao título  "
+                        f"'{line.strip()}' + '{lines[j]}' -> '{new}'")
+                lines[j] = new
+                del lines[i:j]
+                break   # one per page; indices changed

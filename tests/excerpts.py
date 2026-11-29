@@ -47,7 +47,7 @@ SUMMARY = ("Ilustrações:", "Imagens não detectadas", "Quadros flutuantes", "R
 
 def run_package(pdf, offset, pages, out_dir, extra=()):
     cmd = [sys.executable, "-m", "pdf2md", "convert", str(PDFS / pdf), "-o", str(out_dir),
-           "--offset", str(offset), "--pages", pages, *extra]
+           "--offset", str(offset), "--pages", pages, "--report", "all", *extra]
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
 

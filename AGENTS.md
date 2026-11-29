@@ -90,11 +90,13 @@ onde os Markdowns são usados está fora do escopo.
   ser alterados. Prefira editar os arquivos com a ferramenta de edição.
 - Saídas de teste: `tests/runs/` (fora do git) ou a pasta temporária do agente;
   nunca a raiz do projeto.
+- O relatório, por padrão, só traz os `[REVISAR]`. Para medir uma regra (contar
+  alterações de um passo), rode com `--report all` (`tests.excerpts` já usa).
 
 ## Por onde continuar
 
 1. Ler `PDF2MD.md` e `PENDENCIAS.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
-   tests.test_pipeline tests.test_document tests.test_figure_text`) e a regressão do `post`
+   tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher.

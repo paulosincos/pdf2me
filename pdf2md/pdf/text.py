@@ -12,15 +12,20 @@ def sample_pages(n: int, count: int = 37) -> list[int]:
     return sorted({max(1, min(n, round(n * f / 40))) for f in range(2, 2 + count)} - {0})
 
 
-def compact_pdf_text(reader) -> str:
-    """Whole PDF text, compact (see text.compact), pages concatenated."""
-    parts = []
+def page_texts(reader) -> list[str]:
+    """Plain text of each PDF page (pypdf ``extract_text``; "" on error)."""
+    out = []
     for page in reader.pages:
         try:
-            parts.append(compact(page.extract_text() or ""))
+            out.append(page.extract_text() or "")
         except Exception:
-            parts.append("")
-    return "".join(parts)
+            out.append("")
+    return out
+
+
+def compact_pdf_text(reader, texts: list[str] | None = None) -> str:
+    """Whole PDF text, compact (see text.compact), pages concatenated."""
+    return "".join(compact(t) for t in (page_texts(reader) if texts is None else texts))
 
 
 def lines_with_position(page):

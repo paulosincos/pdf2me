@@ -125,6 +125,11 @@
       "params": {}
     },
     {
+      "name": "warn_missing_text",
+      "enabled": true,
+      "params": {}
+    },
+    {
       "name": "box_callouts",
       "enabled": true,
       "params": {}

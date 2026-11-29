@@ -70,6 +70,7 @@ py -3.12 -m venv venv
 | `--service secao.chave=VALOR` | serviço (§4.3), ex. `ollama.model=qwen:gen` |
 | `--images auto\|ocr\|model` | atalho de `--service images.mode=...` (§5.15) |
 | `--model NOME` | atalho de `--service ollama.model=...` |
+| `--report review\|all` | relatório só com os itens `[REVISAR]` (padrão) ou com todas as alterações. Padrão: `"report": {"level": ...}` da config, senão `review` |
 
 Equivalência com as opções do protótipo `converter_v2.py`: `--sem-marcadores` =
 `--disable read_bookmarks`; `--manter-repetidos` = `--disable
@@ -82,10 +83,12 @@ Saídas:
 
 - `<nome>.md` — o Markdown, com `` `📄 Pág. X` `` (página impressa) antes de cada página.
 - `<nome>_files/` — ilustrações (`ilustracao_NNN.png`, `pagina_NNN.png`).
-- `<nome>.relatorio.txt` — tudo o que foi alterado; `[REVISAR]` marca decisões
-  incertas que valem conferência no PDF.
-- `<nome>.relatorio.jsonl` — o mesmo, uma linha JSON por entrada, com o passo
-  que a escreveu (`step`), para filtrar ou comparar versões.
+- `<nome>.relatorio.txt` — por padrão, só os itens `[REVISAR]` (decisões
+  incertas que valem conferência no PDF), com uma 1ª linha `#` dizendo quantas
+  alterações automáticas foram omitidas. Com `--report all`, tudo o que foi
+  alterado.
+- `<nome>.relatorio.jsonl` — as mesmas entradas, uma linha JSON por entrada,
+  com o passo que a escreveu (`step`), para filtrar ou comparar versões.
 - `<nome>.docling.json` — só com `--engine-set checkpoint_out=true` (§3.4).
 
 Offset: rode `profile` antes (mostra o offset estimado e as páginas divergentes)
@@ -209,6 +212,7 @@ callout).
   "offset": "auto",
   "engine": {"name": "docling", "params": {"table_mode": "accurate"}},
   "services": {"ollama": {"model": "gemma:gen"}, "images": {"mode": "auto"}},
+  "report": {"level": "review"},
   "steps": {
     "measure_fonts": {"params": {"threshold": 0.05}},
     "move_boxes": {"enabled": false}
@@ -219,7 +223,10 @@ callout).
 - `extends`: config base (nome em `configs/` ou caminho relativo ao arquivo).
 - `steps` como **objeto**: altera passos da base, mantendo a ordem dela. Como
   **lista** (`[{"name", "enabled", "params"}]`): substitui a lista e a ordem.
-- `engine` e `services` são mesclados com a base.
+- `engine`, `services` e `report` são mesclados com a base.
+- `report.level`: `review` (padrão: o relatório só traz os `[REVISAR]`) ou `all`
+  (todas as alterações). `tests.excerpts` usa `all`; os testes de regressão
+  comparam o relatório inteiro, sem esse filtro.
 - Linha de comando (§2) vale por cima de tudo. `python -m pdf2md config ...`
   mostra a config final.
 
@@ -276,6 +283,7 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `collapse_blank_lines` | post | no máximo uma linha em branco | — |
 | `join_split_list_items` | post | item de lista partido | §5.21 |
 | `join_split_paragraphs` | post | parágrafo partido por página/coluna | §5.18 |
+| `warn_missing_text` | post | só avisa: texto do PDF ausente do Markdown | §5.24 |
 | `box_callouts` | output | quadros marcados viram callouts | §5.6, §5.20 |
 | `move_boxes` | output | tira quadro do meio de frase (com o modelo) | §5.12 |
 
@@ -313,6 +321,14 @@ Exceção: "Bônus **De** Cobertura" é título real.
 Viram **negrito**: rótulos terminados em ":" com até 4 palavras
 ("Habilidades Especiais:") e rótulos com valor numérico/código curto
 ("Nível de Medo: 4", "FEAR LEVEL: 2"). "Tabela 1-2: Raças" **não** é rótulo.
+
+**Rótulo de parte** (`fix_heading_levels.join_part_labels`, 2026-11-28): "PARTE
+2:" (em negrito ou texto simples) seguido só de linhas em branco e de um título
+é juntado a ele: `**PARTE 2:**` + `# PERSONAGENS` → `# PARTE 2: PERSONAGENS`
+(Numenera PDF 22 e 222). Palavras aceitas em `part_label_words` (PARTE, PART,
+CAPÍTULO, CHAPTER, LIVRO, BOOK) + número arábico ou romano + ":". Sem ":" não
+junta: "CHAPTER 1" + "# Colorado" (Hell on the High Plains) fica como está.
+Nenhuma saída de referência dos 4 livros muda.
 
 ### 5.3 Títulos pelo tamanho da fonte (`measure_fonts` + `pdf/fonts.py`)
 
@@ -749,6 +765,46 @@ Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), r
   (nota de margem "Pode ser útil pensar na Margem…" colada a "Você não é obrigado
   a"). Cada separação vai ao relatório como `[REVISAR]`.
 
+### 5.24 Aviso de texto do PDF ausente (`warn_missing_text`)
+
+Não altera nada. Último passo do `post`: compara, página a página, as linhas do
+texto do PDF (pypdf `extract_text`, guardado por `read_pdf_text`) com o Markdown
+compacto das páginas em volta (`page_window` = ±3: tabela que atravessa páginas
+é exportada inteira na primeira; no SWADE PDF 21–23 a janela ±1 dava 33 linhas
+"ausentes" que estavam lá).
+
+- Cada linha é coberta pelos maiores trechos de palavras seguidas que aparecem
+  no Markdown; trecho com menos de `min_match` (12) caracteres compactos não
+  conta (palavras curtas aparecem por acaso em qualquer página).
+- Palavras não cobertas em sequência, atravessando linhas, formam um trecho
+  ausente. Dentro dele, descontam-se os caracteres que fazem parte de um pedaço
+  de 12+ caracteres presente no Markdown (palavras grudadas pelo PDF: o título
+  desenhado duas vezes "OFICIAIS NÃO-COMISSIONADOSOFICIAIS").
+- Avisa `[REVISAR] texto do PDF ausente do Markdown (N caract.)` com o começo
+  do trecho, se sobram `min_missing_chars` (30) ou mais; no máximo
+  `max_review_items` (40) linhas, e uma linha de resumo.
+- Nunca aparece no aviso: linha com marca d'água ou cabeçalho corrido
+  (`detect_repeated_lines`; dados pessoais), aba lateral, linha que se repete em
+  `repeat_pages` (3) páginas do trecho, texto desenhado duas vezes (contorno +
+  preenchimento, Tormenta 20: "Construção de Construção de").
+
+Medido em 2026-11-28 (trechos ausentes com 30+ caracteres):
+
+| Conversão | Avisos | O que são |
+|---|---|---|
+| 12 trechos da rodada real de 2026-11-28 (modo `auto`, antes das correções de §5.15) | 4 | todos verdadeiros: fim do glaive (Numenera PDF 29), legenda "Golinda e Ingram…" (Tormenta 20 PDF 26), trecho do Elfo "de um estratagema de Glórienn" (PDF 28; hoje reinserido, §5.15), números da Lista de Cifras (Numenera PDF 276, tabela desalinhada, §5.7) |
+| Numenera PDF 22–30 com o código atual (checkpoint) | 0 | o fim do glaive agora sai abaixo da imagem (§5.15) |
+| o mesmo trecho com 3 trechos apagados de propósito | 3 | os 3 |
+| SWADE inteiro (conversão antiga de `tests/reference/`) | 19 | balões de fala das personagens (Red, Gabe), créditos/ISBN, a seção "Pequenino" (PDF 19, §8), uma linha de tabela de veículos (falso) |
+| Livro de Regras inteiro | 4 | parágrafo do Domínio (PDF 94) e balão (99) perdidos; índice remissivo (223, falso) |
+| Compêndio inteiro | 4 | ficha catalográfica (PDF 4); índice (117, falso) |
+| Hell on the High Plains inteiro | 6 | fichas de personagem pronto (PDF 7) e quadro "OPERATION FOWLER SPOILERS" (61) perdidos |
+
+Com o limite em 20, entram mais linhas de índice, de tabela com números e de
+créditos (falsos ou sem valor); com 40, o fim do glaive (34) escaparia.
+Falsos positivos conhecidos: índices remissivos e linhas de tabela cujas
+colunas o Docling leu em outra ordem.
+
 ## 6. Livros de teste
 
 PDFs em `exemplos_pdfs/` (fora do git).
@@ -772,7 +828,7 @@ Sem eles, os testes de regressão são pulados.
 
 | Comando | Tempo | O que confere |
 |---|---|---|
-| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23) |
+| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23), aviso de texto ausente (§5.24) |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` nos 4 livros = `tests/golden/post/` (Markdown e relatório, byte a byte); passos desligados = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
 | `python -m unittest tests.test_regression_fake_docling` | ~2 min | conversão inteira com o motor `docling` sobre um **Docling falso** (`tests/fake_docling.py`: documento montado com páginas, imagens e caixas reais do PDF; OCR e modelo falsos e determinísticos) = `golden/fake_docling/`. Roda todo o código de motor, figuras e quadros sem Docling nem Ollama. `PDF2MD_FAKE_CASE=0\|1\|2` roda um caso só |
@@ -893,3 +949,18 @@ em `tests/runs/ckpt/` (fora do git).
   com arte e referências (Numenera PDF 96) e o retrato com "27" (PDF 28) ficam.
   As espadas cinzentas do Numenera PDF 97 que pareciam "sombras" são a arte do
   livro (silhuetas), não camadas de sombra.
+- **Relatório só com revisões por padrão** (2026-11-28, pedido do usuário): as
+  alterações automáticas eram a maior parte do relatório e escondiam os
+  `[REVISAR]`. `--report all` (ou `"report": {"level": "all"}`) devolve o
+  relatório completo; o filtro só vale na gravação, então as referências de
+  `tests/golden/` não mudaram.
+- **"PARTE N:" juntado ao título** (2026-11-28, §5.2): só com ":" e só quando
+  nada além de linhas em branco separa rótulo e título.
+- **Aviso de texto do PDF ausente** (`warn_missing_text`, 2026-11-28, §5.24):
+  primeiro só avisar, para medir quanto texto o Docling perde antes de tentar
+  reinserir. O passo lê uma cópia das páginas: a 1ª versão pedia a visão
+  `pages`, e a junção de volta mudava o Markdown (linha em branco entre
+  marcadores de página vazios). Referências do `post` regravadas: só o relatório
+  mudou, com 19 (SWADE), 4 (Livro de Regras), 4 (Compêndio) e 6 (Hell) avisos
+  mais uma linha de resumo cada; Docling falso sem mudança. `update_golden`
+  passou a gravar LF também no Windows.
