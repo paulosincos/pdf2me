@@ -6,9 +6,9 @@ Converte livros de RPG em PDF para Markdown, lido no **Obsidian** (callouts
 valores ou títulos; na dúvida, não mexer e marcar `[REVISAR]` no relatório.
 
 Este guia descreve **o que cada passo faz, por que cada regra existe, onde ela
-está no código e como testar**. Pendências: [PENDENCIAS.md](PENDENCIAS.md).
+está no código e como testar**. Pendências: [TODO.md](TODO.md).
 Instruções para agentes: [AGENTS.md](AGENTS.md). Projeto futuro de tradução:
-[PLANO_TRADUCAO.md](PLANO_TRADUCAO.md).
+[TRANSLATION_PLAN.md](TRANSLATION_PLAN.md).
 
 ---
 
@@ -872,7 +872,7 @@ e o "Pequenino". Antes dos ajustes, 7 falsos: fim de bloco repetido na página
 ("Patrulheiro Territorial"), bloco anterior curto ignorado ("Persuadir d12"),
 créditos e linha de tabela; resolvidos pelas regras acima. Não pega o caso
 "Pinças" (Livro de Regras PDF 180): lá o próprio pypdf lê o texto na mesma
-ordem errada; só as coordenadas resolveriam (item 8 de `PENDENCIAS.md`). Nem a
+ordem errada; só as coordenadas resolveriam (item 7 de `TODO.md`). Nem a
 frase cortada por tabela (SWADE PDF 146), que as linhas de tabela ignoradas
 fazem parecer em ordem.
 
@@ -922,8 +922,24 @@ escreve os links com `/` em qualquer sistema). Para medir a cobertura, o
 subprocesso não conta: rode tudo num processo só com o Docling escondido desde
 o início (`sys.modules["docling"]` = módulo com `_fake = True` e
 `sys.modules["docling_core"] = None`) e
-`python -m coverage run --source=pdf2md` (o `coverage` está na venv; números em
-`PENDENCIAS.md`, item T).
+`python -m coverage run --source=pdf2md` (o `coverage` está na venv).
+
+**Cobertura** (suíte inteira num processo, Docling escondido, 2026-11-29):
+**84%** das linhas de `pdf2md/`. Abaixo de 75%:
+
+| Arquivo | Cobertura | Por quê |
+|---|---|---|
+| `vision/ocr.py` | 0% | nos testes o OCR é sempre o falso |
+| `steps/process/split_jumped_text.py` | 29% | os casos (Tormenta 20 PDF 25, Numenera PDF 24) não estão nos 3 livros do Docling falso (`TODO.md`, item 12) |
+| `steps/output/move_boxes.py` | 55% | o modelo falso responde por paridade do tamanho do prompt |
+| `engines/docling_export.py` | 62% | resgate de página vazia e caminhos de erro |
+| `cli.py` | 71% | `convert` e `profile --save` |
+| `steps/process/handle_figures.py` | 73% | ornamento de quadro, número de página desenhado, figura repetida |
+| `config.py` | 73% | erros de `extends` |
+
+Limites estruturais: as referências detectam mudança, não erro (são as saídas
+do protótipo; um erro que já estava nelas passa); num clone limpo, sem os
+arquivos fora do git, só rodam os unitários.
 
 **Iterar rápido sobre conversões reais:** gere o ponto de retomada uma vez
 (`--engine-set checkpoint_out=true`, de preferência com `--images ocr`) e rode os
@@ -942,7 +958,7 @@ em `tests/runs/ckpt/` (fora do git).
   completos fica onde está.
 - Texto que contorna ilustrações pode sair fora de ordem (ex.: Pinças do
   Bando de Filhotes de Carrapato, Livro de Regras pág. 178; "Pequenino", SWADE
-  pág. 17). Ver `PENDENCIAS.md`.
+  pág. 17). Só avisado (§5.25); reordenar é o item 7 de `TODO.md`.
 - Tabelas de várias colunas desmontadas pelo Docling (ex.: veículos, roupas e
   Favores do Livro de Regras) não são reconstruídas; só são avisadas (§5.19).
 - Marcadores podem usar nomes diferentes dos títulos impressos (ex.: "Raça" ×
@@ -955,6 +971,14 @@ em `tests/runs/ckpt/` (fora do git).
   motor `markdown` não tem o documento do Docling; ver o ponto de retomada, §3).
 - Anotações do PDF (comentários de errata, ex.: "* Errata: Novato" no Compêndio)
   podem entrar no texto como parágrafos. Não tratado de propósito (ver §9).
+- Colunas de margem com arte e referências (Numenera PDF 96) ficam salvas como
+  imagem, além do texto recuperado (§5.15). Medido e mantido (§9).
+- **Falha intermitente do Docling sem mensagem** (código de saída 127; Numenera
+  PDF 22–30 e 273–278, Livro de Regras 19): com `python -X faulthandler` aparece
+  `Windows fatal exception: code 0xc0000374` (corrupção de heap) dentro de
+  `DocumentConverter.convert`, em threads nativas. A mesma página converte na
+  tentativa seguinte. Não é do pacote. Se incomodar: `--engine-set
+  num_threads=1`, ou atualizar docling/onnxruntime/torch.
 
 ## 9. Histórico de decisões
 
@@ -1040,7 +1064,7 @@ em `tests/runs/ckpt/` (fora do git).
   mais uma linha de resumo cada; Docling falso sem mudança. `update_golden`
   passou a gravar LF também no Windows.
 - **Aviso de texto fora de ordem** (`warn_out_of_order`, 2026-11-28, §5.25):
-  fase 1 do item 8 de `PENDENCIAS.md`, só avisar. Referências do `post`
+  fase 1 do item de ordem de leitura (hoje item 7 de `TODO.md`), só avisar. Referências do `post`
   regravadas: só linhas novas no relatório (SWADE 1 aviso, Livro de Regras 5,
   Compêndio 1, Hell 2, mais o resumo).
 - **Referência do `profile` do Hell regravada** (2026-11-28): as contagens de
@@ -1071,3 +1095,34 @@ em `tests/runs/ckpt/` (fora do git).
   quais. Agora as linhas do mesmo passo logo após um item de revisão terminado
   em ":" vão junto; o cabeçalho conta só os itens de revisão. As referências não
   mudaram (comparam o relatório completo).
+- **Cabeçalhos corridos por capítulo não removidos** (medido em 2026-11-28): no
+  Tormenta 20 inteiro (407 págs., só pypdf), "Capítulo Um"…"Capítulo Nove" e os
+  nomes de capítulo ficam todos na altura 0,03 (borda inferior), em sequências
+  contínuas de páginas; o conteúdo parecido fica em outras alturas (abertura
+  "Capítulo" 0,58; cabeçalho de tabela 0,88). A separação seria limpa, mas nos 3
+  trechos do Tormenta 20 convertidos com o Docling nenhum desses rodapés aparece
+  no Markdown: o Docling já os descarta. Reabrir só se aparecerem numa conversão
+  completa do Tormenta 20 ou com outro motor; a regra seria: mesma linha (ou
+  "capítulo + palavra") em 8+ páginas, sempre na faixa da borda (altura ≤ 0,06
+  ou ≥ 0,94), em sequências de páginas, removida só nessas páginas.
+- **Coluna de margem salva como imagem mantida** (medido em 2026-11-29, Numenera
+  inteiro, `tests/runs/numenera_full/`, `--images ocr`): das 699 figuras do
+  Docling, 59 são estreitas (< 30% da largura), altas (> 25% da altura) e coladas
+  à borda; 33 contêm o número da página impressa e 12 têm o número e mais de 40
+  caracteres de outro texto. A faixa da margem traz sempre a arte decorativa, e
+  várias trazem também uma ilustração de verdade no mesmo recorte (PDF 174
+  `ilustracao_181`, PDF 354 `ilustracao_357`, PDF 28 `ilustracao_037`):
+  descartar perderia arte. O texto já é recuperado pelo §5.15 com `[REVISAR]
+  texto do PDF engolido por figura`. Se um dia valer, recortar a faixa de texto
+  da imagem em vez de descartá-la.
+- **Correções manuais nas saídas de 2026-11-29** (`saida_livros/2026-11-29/`,
+  fora do git): depois das conversões finais, o agente corrigiu à mão, sempre
+  conferindo no texto pypdf, títulos partidos (Compêndio PDF 79), legendas de
+  mapa em callout recolhido "Texto do mapa" (Compêndio PDF 111, The Abominable
+  PDF 128), trechos ausentes reinseridos (Livro de Regras PDF 94, Hell PDF 61,
+  The Abominable PDF 105), tabelas de veículos e equipamentos reconstruídas
+  (Livro de Regras PDF 38, 40–41, 44–45; SWADE PDF 83, 98–99), `&amp;` → `&`,
+  74 hífens de palavras compostas restaurados e 109 frases e itens partidos
+  unidos. A lista completa e o que ficou pendente estão em
+  `saida_livros/2026-11-29/PENDENTES.md`. **Uma reconversão desfaz essas
+  correções.** As regras que elas sugerem estão em `TODO.md` (itens 3, 5 e 6).

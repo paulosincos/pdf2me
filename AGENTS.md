@@ -2,7 +2,7 @@
 
 Ponto de entrada para um agente (Claude Code ou outro) que vai continuar este
 projeto sem o histórico das conversas anteriores. Leia-o inteiro; depois leia
-`PDF2MD.md` (como o pacote funciona) e `PENDENCIAS.md` (o que falta).
+`PDF2MD.md` (como o pacote funciona) e `TODO.md` (o que falta).
 
 ## O que é este projeto
 
@@ -18,8 +18,9 @@ onde os Markdowns são usados está fora do escopo.
 | `pdf2md/` | O pacote. Código e parâmetros em **inglês**; mensagens e documentação em português |
 | `configs/default.json` | Ordem e parâmetros padrão dos passos |
 | `PDF2MD.md` | Guia de manutenção: uso, arquitetura, configuração, regras e limites de cada passo (com os valores medidos), testes, limitações, histórico de decisões |
-| `PENDENCIAS.md` | Ideias combinadas e problemas conhecidos, para implementar depois |
-| `PLANO_TRADUCAO.md` | Plano (não iniciado) de dicionário oficial e tradução de Markdown com o modelo local |
+| `README.md` | Visão geral, início rápido, como colaborar e roadmap (em inglês) |
+| `TODO.md` | Pendências (em inglês): ideias combinadas e problemas conhecidos, para implementar depois |
+| `TRANSLATION_PLAN.md` | Plano (não iniciado, em inglês) de dicionário oficial e tradução de Markdown com o modelo local |
 | `tests/` | Testes (`PDF2MD.md` §7); `tests/reference/` e `tests/golden/` são texto de livros, fora do git |
 | `exemplos_pdfs/` | PDFs de teste (fora do git: direitos autorais); tabela em `PDF2MD.md` §6 |
 | `pdf2md.bat` | `venv\Scripts\python.exe -m pdf2md` de qualquer pasta |
@@ -27,7 +28,7 @@ onde os Markdowns são usados está fora do escopo.
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
 | `saida_livros/` | Conversões completas, fora do git |
 
-## Estado atual (2026-11-28)
+## Estado atual (2026-11-29)
 
 - O protótipo (`converter.py` original e `converter_v2.py`, um arquivo só com
   estado global) foi substituído pelo pacote `pdf2md/` e removido. O pacote é
@@ -39,12 +40,15 @@ onde os Markdowns são usados está fora do escopo.
 - Revisão da rodada real em modo `auto` (2026-11-28) achou problemas herdados
   do protótipo; as correções (texto sob figura, legendas duplicadas, colunas
   grudadas, títulos sobre imagem, números de página) estão em `PDF2MD.md` §9.
-  A medição achou 2 casos novos, no topo de `PENDENCIAS.md`.
+- Conversões finais de 2026-11-29 (SWADE, Livro de Regras, Compêndio, Hell,
+  The Abominable) em `saida_livros/2026-11-29/`, corrigidas à mão depois
+  (`PDF2MD.md` §9): uma reconversão desfaz as correções.
 - Pontos de retomada do Docling dos 12 trechos de teste em `tests/runs/ckpt/`
   (fora do git): rodam os passos de novo sem converter (`PDF2MD.md` §7).
-- Próximos itens: tabela do topo de `PENDENCIAS.md`. Item concluído sai de
-  `PENDENCIAS.md` e vira seção em `PDF2MD.md` §5 (e linha em §4.4 se for passo
-  novo). Commit só quando o usuário pedir.
+- Próximos itens: tabela do topo de `TODO.md` (dois itens aguardam só a
+  decisão do usuário de ligar). Item concluído sai de `TODO.md`, vira seção em `PDF2MD.md` §5 (e linha em §4.4 se for passo
+  novo) e atualiza o Roadmap do `README.md`. `README.md`, `TODO.md` e
+  `TRANSLATION_PLAN.md` são escritos em inglês. Commit só quando o usuário pedir.
 
 ## Como o usuário prefere trabalhar
 
@@ -58,7 +62,7 @@ onde os Markdowns são usados está fora do escopo.
   mudar uma saída de referência de propósito, regravar com
   `python -m tests.update_golden` e registrar o motivo em `PDF2MD.md` §9.
 - Antes de implementar algo grande ou arriscado, apresentar a análise e
-  esperar o "implemente". Ideias para depois vão para `PENDENCIAS.md`.
+  esperar o "implemente". Ideias para depois vão para `TODO.md`.
 - O usuário pode anexar PDFs novos para teste: rodar `profile` antes de
   converter.
 
@@ -95,9 +99,9 @@ onde os Markdowns são usados está fora do escopo.
 
 ## Por onde continuar
 
-1. Ler `PDF2MD.md` e `PENDENCIAS.md`.
+1. Ler `PDF2MD.md` e `TODO.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
    tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text
    tests.test_out_of_order tests.test_rules tests.test_cli_ollama`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
-3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher.
+3. Pegar o próximo item de `TODO.md` que o usuário escolher.
