@@ -45,6 +45,20 @@ class TestOutOfOrder(unittest.TestCase):
         md = f"`📄 Pág. 1`\n\n{cap}\n\n{OTHER}\n\n{P1}\n"
         self.assertEqual(warnings(md, f"{P1}\n{cap}\n{OTHER}"), [])
 
+    def test_box_already_moved_says_nothing(self):
+        """after move_boxes: A+B joined, the callout right after; the callout header
+        is a title, its body is read without the '> '"""
+        box = "> [!note] REGRAS DE ACAMPAMENTO\n> " + OTHER
+        md = f"`📄 Pág. 1`\n\n{P1} {P2}\n\n{box}\n"
+        self.assertEqual(warnings(md, f"{P1}\nREGRAS DE ACAMPAMENTO\n{OTHER}\n{P2}"), [])
+
+    def test_sentence_cut_by_callout(self):
+        box = "> [!note] REGRAS DE ACAMPAMENTO\n> " + OTHER
+        md = f"`📄 Pág. 1`\n\n{P1}\n\n{box}\n\n{P2}\n"
+        out = warnings(md, f"{P1}\n{P2}\nREGRAS DE ACAMPAMENTO\n{OTHER}")
+        self.assertEqual(len(out), 1)
+        self.assertIn("até encontrar' ⟂ 'um acampamento", out[0])
+
     def test_ambiguous_start_ignored(self):
         md = f"`📄 Pág. 1`\n\n{P1}\n\n{OTHER}\n\n{P2}\n"
         self.assertEqual(warnings(md, f"{P2}\n{P1}\n{P2}\n{OTHER}"), [])

@@ -17,6 +17,14 @@ class RemoveSideTabs(Step):
     phase = "post"
     view = "pages"
     description = "Remove as abas laterais de capítulo (texto girado) do conteúdo."
+    params = {
+        # a heading also stays when it ends a heading split in lines whose joined
+        # text is in a bookmark of that page: the engine split "Regras dos Campos
+        # de Caça" into "REGRAS DOS" + "CAMPOS DE CAÇA", and the second line equals
+        # the chapter tab (Compêndio PDF 79). Being merely contained in a bookmark
+        # is not enough: "SAVAGE WORLDS" (the tab) is in many SWADE bookmarks
+        "keep_bookmark_parts": True,
+    }
     requires = {"side_tabs"}
     uses = {"bookmarks"}
     after = {"remove_repeated_lines"}
@@ -25,7 +33,20 @@ class RemoveSideTabs(Step):
         tabs_by_page = ctx.data["side_tabs"]
         if not tabs_by_page:
             return doc
-        bookmark_titles = {(b.pdf_page, compact(b.title)) for b in ctx.data["bookmarks"] or []}
+        bookmarks_of = {}
+        for b in ctx.data["bookmarks"] or []:
+            bookmarks_of.setdefault(b.pdf_page, []).append(compact(b.title))
+
+        def is_bookmark(pg, key, prev_heading):
+            titles = bookmarks_of.get(pg, [])
+            if key in titles:
+                return True
+            return (self.p.keep_bookmark_parts and bool(prev_heading)
+                    and any(prev_heading + key in t for t in titles))
+
+        def core_of(line):
+            return compact(re.sub(r"^#+\s+|^\*\*(.*)\*\*$", r"\1", line.strip()).strip("* "))
+
         removed = {}
         for page in doc.pages:
             tabs = tabs_by_page.get(page.pdf_page)
@@ -33,10 +54,11 @@ class RemoveSideTabs(Step):
                 continue
             new = []
             for line in page.lines:
-                core = re.sub(r"^#+\s+|^\*\*(.*)\*\*$", r"\1", line.strip()).strip("* ")
-                key = compact(core)
+                key = core_of(line)
+                prev = next((x for x in reversed(new) if x.strip()), "")
+                prev_heading = core_of(prev) if RE_HEADING.match(prev.strip()) else ""
                 if key in tabs and not (RE_HEADING.match(line.strip())
-                                        and (page.pdf_page, key) in bookmark_titles):
+                                        and is_bookmark(page.pdf_page, key, prev_heading)):
                     removed[tabs[key]] = removed.get(tabs[key], 0) + 1
                     continue
                 new.append(line)

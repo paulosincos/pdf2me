@@ -225,7 +225,7 @@ callout).
 - `steps` como **objeto**: altera passos da base, mantendo a ordem dela. Como
   **lista** (`[{"name", "enabled", "params"}]`): substitui a lista e a ordem.
 - `engine`, `services` e `report` são mesclados com a base.
-- `report.level`: `review` (padrão: o relatório só traz os `[REVISAR]`) ou `all`
+- `report.level`: `review` (padrão: o relatório só traz os `[REVISAR]`, com as linhas de detalhe de um item terminado em ":") ou `all`
   (todas as alterações). `tests.excerpts` usa `all`; os testes de regressão
   comparam o relatório inteiro, sem esse filtro.
 - Linha de comando (§2) vale por cima de tudo. `python -m pdf2md config ...`
@@ -284,7 +284,7 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `collapse_blank_lines` | post | no máximo uma linha em branco | — |
 | `join_split_list_items` | post | item de lista partido | §5.21 |
 | `join_split_paragraphs` | post | parágrafo partido por página/coluna | §5.18 |
-| `warn_out_of_order` | post | só avisa: texto fora da ordem de leitura | §5.25 |
+| `warn_out_of_order` | output | só avisa: texto fora da ordem de leitura (depois de `move_boxes`) | §5.25 |
 | `warn_missing_text` | post | só avisa: texto do PDF ausente do Markdown | §5.24 |
 | `box_callouts` | output | quadros marcados viram callouts | §5.6, §5.20 |
 | `move_boxes` | output | tira quadro do meio de frase (com o modelo) | §5.12 |
@@ -662,7 +662,11 @@ o limite de 35% dos cabeçalhos corridos (§5.10).
 - Remove só a **linha inteira** igual à aba **daquela página** (também como título
   ou em negrito).
 - Um título só sai se **não** houver marcador do PDF com o mesmo texto naquela
-  página (abertura de capítulo).
+  página (abertura de capítulo), nem quando ele **termina um título partido**:
+  a linha de título logo acima mais ele estão contidas num marcador da página
+  ("REGRAS DOS" + "CAMPOS DE CAÇA", marcador "Regras dos Campos de Caça",
+  Compêndio PDF 79; `keep_bookmark_parts`). Só estar contido num marcador não
+  basta: a aba "SAVAGE WORLDS" está em muitos marcadores do SWADE.
 - Cada remoção vai para o relatório.
 
 ### 5.18 Parágrafos partidos (`join_split_paragraphs`)
@@ -838,7 +842,10 @@ colunas o Docling leu em outra ordem.
 
 ### 5.25 Aviso de texto fora de ordem (`warn_out_of_order`)
 
-Não altera nada (lê uma cópia das páginas, como §5.24). Cada bloco do Markdown
+Não altera nada (lê uma cópia das páginas, como §5.24). Roda na fase `output`,
+depois de `move_boxes` (§5.12), para não avisar de uma frase partida por quadro
+que o modelo já reuniu; o cabeçalho de callout conta como título e o corpo é
+lido sem o `> `. Cada bloco do Markdown
 (linha de parágrafo, item de lista, título; não tabela nem imagem) com 40+
 caracteres compactos é procurado no texto pypdf da sua página (±1). Se o que
 vem logo antes do começo dele no PDF é o fim do bloco anterior no Markdown (ou
@@ -1041,3 +1048,26 @@ em `tests/runs/ckpt/` (fora do git).
   mudaram sem mudança de código. O protótipo `converter_v2.py`, rodado na venv,
   dá os números novos; a referência tinha sido gravada em outro ambiente
   (outra versão do pypdf). O Compêndio não mudou.
+- **Aba lateral que é parte de um título partido** (2026-11-29, §5.17,
+  `remove_side_tabs.keep_bookmark_parts`): nas conversões finais o Compêndio
+  perdeu "CAMPOS DE CAÇA" (PDF 79). O Docling partiu o título do marcador
+  "Regras dos Campos de Caça" em "REGRAS DOS" + "CAMPOS DE CAÇA", e a 2ª linha é
+  igual à aba do capítulo. Agora um título também fica quando, somado à linha de
+  título logo acima, está contido num marcador da página. Não basta estar
+  contido: "SAVAGE WORLDS" (aba) está em muitos marcadores do SWADE, e a 1ª
+  versão da regra mudou o Docling falso do SWADE PDF 36. Nenhuma referência
+  mudou.
+- **`warn_out_of_order` depois de `move_boxes`** (2026-11-29, §5.25): nas
+  conversões finais, 4 avisos de texto fora de ordem eram frases que o
+  `move_boxes` já tinha reunido (Livro de Regras PDF 9 e 19, Compêndio 21, The
+  Abominable 148). O passo foi para a fase `output`, depois de `move_boxes`, e
+  passou a ler os callouts (`> [!note] Título` conta como título). Referências do
+  `post` regravadas: só a ordem das linhas do relatório mudou (os avisos agora
+  vêm no fim); Markdown e conteúdo do relatório idênticos.
+- **Relatório só com revisões mantém os detalhes** (2026-11-29, `report.py`):
+  os casos de "N parágrafos partidos foram unidos:" e "N … NÃO foram unidos:"
+  são linhas de alteração (`add`) logo depois do item `[REVISAR]`, e o filtro de
+  2026-11-28 as descartava: o relatório dizia "6 … NÃO foram unidos:" sem dizer
+  quais. Agora as linhas do mesmo passo logo após um item de revisão terminado
+  em ":" vão junto; o cabeçalho conta só os itens de revisão. As referências não
+  mudaram (comparam o relatório completo).

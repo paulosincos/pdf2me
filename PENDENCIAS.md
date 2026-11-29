@@ -19,6 +19,8 @@ um passo (ou parâmetro de um passo) do pacote: ver `PDF2MD.md` §3.2.
 | 8 | Ordem de leitura do texto em volta de figuras (fase 1, aviso, feita) | melhoria (difícil) |
 | 9 | Imagens recuperadas na posição exata | melhoria |
 | 10 | Quadros que não começam pelo título | limitação, sem solução definida |
+| 11 | Continuação de tabela em linhas soltas (veículos, equipamentos) | **melhoria, proposta** (subcaso barato do 7) |
+| 12 | `&amp;` do Docling no texto | **correção pequena, proposta** |
 | — | Pequenas (`profile` sugerir limiar de fonte; `config` validar parâmetros) | limpeza |
 
 As seções abaixo seguem a ordem desta tabela.
@@ -343,6 +345,100 @@ têm título, não são detectados (ex.: "Criando Outras Perícias", Savage Worl
 PDF 38). Possível caminho: aceitar título em qualquer posição se todo o resto
 do grupo for contínuo e estiver dentro da mesma imagem de fundo; medir falsos
 positivos no Tormenta 20 (página do Elfo, PDF 28) antes de adotar.
+
+## Continuação de tabela em linhas soltas
+
+Achado na revisão das conversões finais (2026-11-29). Quando uma tabela de
+fichas (nome + 6 valores + "Notas"/"Observações") continua na página seguinte,
+ou tem os rótulos das colunas intercalados, o Docling solta cada célula numa
+linha própria; às vezes o nome vira título `######`. Casos: SWADE PDF 98–99
+(veículos militares, 11 linhas), Livro de Regras PDF 38 (terrestres e
+aquáticos, 9), PDF 44–45 (terrestres, aquáticos e aéreos, 12), PDF 40–41
+(roupas, elixires, dispositivos: Item | Custo | Peso, 21). O aviso
+`warn_unrecognized_tables` já aponta todos ("valores soltos", "cabeçalho de
+colunas fora de tabela"). **Ideia:** com o número de colunas conhecido (tabela
+anterior ou cabeçalho solto), montar a linha com o nome + N valores seguidos +
+a nota, e aceitar **só se** "nome+valores" (compactado, com `−`/`–` → `-`)
+aparecer em sequência no texto pypdf da página; senão, não mexer. Foi assim
+que as saídas de 2026-11-29 foram corrigidas à mão (scripts em "Correções
+manuais", abaixo): todas as 53 linhas conferiram com o PDF.
+
+## `&amp;` do Docling no texto
+
+A exportação do Docling escapa `&` como `&amp;` (96 ocorrências nas conversões
+finais: "Smith &amp; Robards", "The Quick &amp; The Dead"; também nas
+referências de `tests/reference/`). O Obsidian mostra `&` no modo de leitura,
+mas a busca por "Smith & Robards" não acha. **Proposta:** trocar `&amp;` por `&`
+fora de blocos de código (um passo `post` pequeno). Não mexer em `&#124;` (barra
+dentro de célula de tabela, 8 ocorrências). Muda as referências do `post`
+(Compêndio 13, Livro de Regras 17, Hell 39).
+
+## Correções manuais nas saídas de 2026-11-29
+
+Feitas pelo agente em `saida_livros/2026-11-29/` depois da conversão. Uma
+reconversão as desfaz.
+
+- **Compêndio**: título "## REGRAS DOS CAMPOS DE CAÇA" (PDF 79; a 2ª linha tinha
+  sido apagada como aba lateral, bug corrigido no pacote, §5.17); legendas do
+  mapa da PDF 111 ("A O G rupo entra aqui…", "### B", "### C") num callout
+  recolhido "Texto do mapa".
+- **Livro de Regras**: parágrafo "Um manitu particularmente astuto pode
+  'guardar'…" reinserido (PDF 94, antes de "Um Atormentado com Domínio zero");
+  tabelas de veículos (PDF 38, 44–45) e de equipamentos (PDF 40–41)
+  reconstruídas.
+- **Hell on the High Plains**: PDF 61, frase "“What on earth is this place?!”
+  … the secrets they’ve found." reinserida após "…and asking,"; item "Have we
+  seen totems…" juntado a "to know more (see Totem Vandals on page 68)."; tabela
+  "d4 | Discovery" movida, com sua legenda "YANKTON TUNNEL ENCOUNTERS" como
+  título, para o fim da página 59.
+- **The Abominable**: PDF 105, "as strange as the Arnold Ice Cave. Unlike other
+  caves in the Badlands," reinserido; legendas do mapa de Tillamook Rock (PDF
+  128, "X", "Sprung", "Grotto"…) num callout recolhido "Texto do mapa".
+- **SWADE**: tabela de veículos militares (PDF 98–99) completada; tabelas de
+  armaduras (PDF 83) com cabeçalho e a linha solta "Armadura Corporal".
+- **Todos**: `&amp;` → `&`.
+- **Segunda rodada** (a pedido do usuário: limpar os relatórios e listar o
+  pendente): 74 hífens de palavras compostas restaurados; 109 frases e itens de
+  lista partidos unidos, cada um confirmado no texto pypdf; 2 trechos
+  reinseridos; os 10 avisos de texto fora de ordem reais resolvidos. A lista
+  completa está em `saida_livros/2026-11-29/PENDENTES.md`, junto com o que
+  ficou pendente. Os relatórios dessa pasta foram limpos dos itens resolvidos.
+
+Scripts (pasta temporária do agente, podem sumir): `lr_vehicles.py`,
+`lr_vehicles36.py`, `lr_items.py`, `join_open_items.py`, `join_open_lines.py`,
+`clean_reports.py`. Cada um confere no texto pypdf antes de gravar.
+
+## Achados da revisão das saídas de 2026-11-29 (para o conversor)
+
+Problemas que as correções manuais mostraram e que o conversor deveria pegar.
+Nenhum foi implementado; todos são candidatos a regra medida.
+
+- **Hífen de palavra composta perdido na quebra de linha** ("bem-sucedido" →
+  "bemsucedido", "ghost-rock" → "ghostrock"): 74 casos nos 5 livros. Ideia: ao
+  juntar "x-⏎y", manter o hífen quando "x-y" aparece no meio de uma linha em
+  algum lugar do PDF e "xy" nunca aparece. Medido assim nas saídas: nenhum falso
+  positivo visto.
+- **Linha de conteúdo igual ao rodapé removida** (Compêndio PDF 114: "MARIO DEL
+  FARRO: Use o Cidadão de" + "Deadlands: O Oeste Estranho." perdeu a 2ª linha,
+  igual ao rodapé "DEADLANDS: O OESTE ESTRANHO"). Ideia para
+  `remove_repeated_lines`: não remover a linha inteira quando o bloco anterior
+  termina em frase aberta, ou quando ela tem pontuação final e o rodapé não.
+- **Frase partida com pedaços curtos não gera aviso** (SWADE PDF 19, Pequeninos:
+  "SORTE: … adicional por" + "sessão de jogo." e o item "TAMANHO -1" foram para
+  depois das imagens da ancestralidade seguinte). `warn_out_of_order` só olha
+  blocos com 40+ caracteres. Ideia: avisar de item de lista ou parágrafo que
+  termina em palavra que não fecha frase ("de", "por", "the"…) quando a
+  continuação não vem em seguida.
+- **Frases partidas com continuação logo depois, não unidas**: 109 nas saídas.
+  Parte é o item 4 (continuação em maiúscula, desligado); parte atravessa uma
+  imagem ou marcador de página. O critério que usei à mão (PDF confirma A→B;
+  B começa em minúscula, "(" ou número, ou é curto, termina em ponto e não tem
+  "Nome:") não errou nenhum dos 109 casos; vale medir como regra.
+- **Ícone de Carta Selvagem como "c"** (Deadlands: ~260 ocorrências, "### c
+  VIÚVA CHOROSA", "cCYRUS"): a fonte de símbolos desenha o ícone com a letra
+  "c". Decidir a representação com o usuário (`PENDENTES.md` §1) e trocar no
+  `post`, só quando o "c" vem da fonte de símbolos (pypdf dá o nome da fonte).
+- **Relatório sem os casos das uniões**: corrigido (`report.py`, `PDF2MD.md` §9).
 
 ## Pequenas
 

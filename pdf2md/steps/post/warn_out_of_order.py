@@ -53,11 +53,14 @@ def markdown_blocks(text: str, offset: int) -> list[tuple]:
         if not s or s.startswith(("![", "<!--")):
             continue
         for line in s.split("\n"):
-            line = line.strip()
+            line = re.sub(r"^>\s*", "", line.strip())     # inside a callout (box)
             if line.startswith("|"):
                 continue                     # table rows: pypdf order is unreliable there
-            title = bool(re.match(r"^(?:>\s*)?(?:#+\s|\*\*.*\*\*$)", line))
-            t = re.sub(r"^(?:>\s*)?(?:#+|[-*])\s*", "", line)
+            callout = re.match(r"^\[!\w+\][-+]?\s*", line)
+            if callout:
+                line = line[callout.end():]  # callout header: the box title, if any
+            title = bool(callout) or bool(re.match(r"^(?:#+\s|\*\*.*\*\*$)", line))
+            t = re.sub(r"^(?:#+|[-*])\s*", "", line)
             t = RE_BOX_MARK.sub("", t).strip()
             c = compact(t)
             if c:
@@ -68,7 +71,9 @@ def markdown_blocks(text: str, offset: int) -> list[tuple]:
 @register
 class WarnOutOfOrder(Step):
     name = "warn_out_of_order"
-    phase = "post"
+    # runs after move_boxes: a sentence split by a box that the model already
+    # rejoined is not reported again (Livro de Regras PDF 9 and 19, Compêndio 21)
+    phase = "output"
     view = "text"     # reads a copy: a warning never changes the Markdown
     description = "Só avisa: texto fora da ordem de leitura do PDF."
     params = {
@@ -80,7 +85,7 @@ class WarnOutOfOrder(Step):
         "max_review_items": 40,
     }
     requires = {"pdf_page_texts"}
-    after = {"join_split_paragraphs", "join_split_list_items"}
+    after = {"join_split_paragraphs", "join_split_list_items", "move_boxes"}
 
     def run(self, ctx, doc):
         p = self.p

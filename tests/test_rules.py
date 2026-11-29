@@ -98,6 +98,27 @@ class TestWatermark(unittest.TestCase):
         self.assertLess(out.index("CAPÍTULO 3"), out.index("# Magia"))
 
 
+class TestSideTabs(unittest.TestCase):
+    """Compêndio PDF 79: bookmark 'Regras dos Campos de Caça', heading split in two
+    lines, the second equal to the chapter tab 'CAMPOS DE CAÇA'."""
+    MD = "`📄 Pág. 1`\n\n## REGRAS DOS\n\n## CAMPOS DE CAÇA\n\nTexto.\n\nCAMPOS DE CAÇA\n"
+
+    def run_step(self, **params):
+        from pdf2md.pdf.bookmarks import Bookmark
+        from pdf2md.steps.post.remove_side_tabs import RemoveSideTabs
+        ctx = ctx_with(side_tabs={1: {compact("CAMPOS DE CAÇA"): "CAMPOS DE CAÇA"}},
+                       bookmarks=[Bookmark("Regras dos  Campos de Caça ", 2, 1, False)])
+        return RemoveSideTabs(**params).run(ctx, Document(self.MD, 0)).text
+
+    def test_heading_part_of_bookmark_kept(self):
+        out = self.run_step()
+        self.assertIn("## CAMPOS DE CAÇA", out)
+        self.assertNotIn("\nCAMPOS DE CAÇA\n", out)       # the plain tab line still goes
+
+    def test_old_behaviour_when_off(self):
+        self.assertNotIn("CAMPOS DE CAÇA", self.run_step(keep_bookmark_parts=False))
+
+
 class TestHeadings(unittest.TestCase):
     def test_labels(self):
         for text in ("Habilidades Especiais:", "Perícias:", "Nível de Medo: 4", "FEAR LEVEL: 2"):

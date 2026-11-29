@@ -53,6 +53,21 @@ class Report:
     def review_count(self) -> int:
         return sum(e.review for e in self.entries)
 
+    def review_entries(self) -> list[Entry]:
+        """The review items, each with its detail lines: the entries of the same step
+        right after a review item ending in ":" ("6 possíveis parágrafos partidos NÃO
+        foram unidos (…):" + one line per case)."""
+        out, header = [], None
+        for e in self.entries:
+            if e.review:
+                out.append(e)
+                header = e if e.message.endswith(":") else None
+            elif header is not None and e.step == header.step:
+                out.append(e)
+            else:
+                header = None
+        return out
+
     def to_text(self, entries: list[Entry] | None = None) -> str:
         entries = self.entries if entries is None else entries
         return "\n".join(e.as_text() for e in entries) + "\n"
@@ -62,13 +77,13 @@ class Report:
         every change, too (PDF2MD.md §4.1)."""
         if level not in LEVELS:
             raise ValueError(f"nível do relatório deve ser {' ou '.join(LEVELS)}, recebeu {level!r}")
-        entries = self.entries if level == "all" else [e for e in self.entries if e.review]
+        entries = self.entries if level == "all" else self.review_entries()
         txt = base.with_suffix(".relatorio.txt")
         jsonl = base.with_suffix(".relatorio.jsonl")
         text = self.to_text(entries)
         if level != "all":
             omitted = len(self.entries) - len(entries)
-            text = (f"# {len(entries)} itens para revisar; {omitted} alterações automáticas "
+            text = (f"# {self.review_count} itens para revisar; {omitted} alterações automáticas "
                     f"omitidas (veja tudo com --report all)\n") + text
         txt.write_text(text, encoding="utf-8")
         jsonl.write_text("".join(json.dumps(asdict(e), ensure_ascii=False) + "\n"

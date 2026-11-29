@@ -125,11 +125,6 @@
       "params": {}
     },
     {
-      "name": "warn_out_of_order",
-      "enabled": true,
-      "params": {}
-    },
-    {
       "name": "warn_missing_text",
       "enabled": true,
       "params": {}
@@ -141,6 +136,11 @@
     },
     {
       "name": "move_boxes",
+      "enabled": true,
+      "params": {}
+    },
+    {
+      "name": "warn_out_of_order",
       "enabled": true,
       "params": {}
     }

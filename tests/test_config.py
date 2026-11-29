@@ -82,6 +82,24 @@ class TestReportWrite(unittest.TestCase):
             self.assertEqual(txt.read_text(encoding="utf-8"), rep.to_text())
             self.assertEqual(len(jsonl.read_text(encoding="utf-8").splitlines()), 2)
 
+    def test_details_of_a_review_item_kept(self):
+        """'N … NÃO foram unidos:' + one line per case: the cases are not omitted"""
+        from pdf2md.report import Report
+        rep = Report()
+        rep.current_step = "join"
+        rep.add("unido: A + B")
+        rep.review("2 possíveis parágrafos partidos NÃO foram unidos:")
+        rep.add("caso 1")
+        rep.add("caso 2")
+        rep.current_step = "outro"
+        rep.add("alteração de outro passo")
+        with tempfile.TemporaryDirectory() as d:
+            text = rep.write(Path(d) / "x.md")[0].read_text(encoding="utf-8")
+        self.assertIn("NÃO foram unidos:\ncaso 1\ncaso 2\n", text)
+        self.assertNotIn("unido: A + B", text)
+        self.assertNotIn("outro passo", text)
+        self.assertTrue(text.startswith("# 1 itens para revisar; 2 alterações"))
+
 
 class TestJoinPartLabels(unittest.TestCase):
     def run_join(self, text):
