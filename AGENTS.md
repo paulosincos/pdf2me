@@ -49,7 +49,12 @@ onde os Markdowns são usados está fora do escopo.
   (fora do git): rodam os passos de novo sem converter (`PDF2MD.md` §7).
 - **Tradução EN→PT** (2026-11-29): comandos `glossary` (glossário único em
   `glossary/glossario.tsv`, a partir de SWADE, Deadlands Rule book e Companion
-  em inglês, convertidos em `saida_livros/en/`) e `translate` (modelo
+  em inglês, convertidos em `saida_livros/en/`; em 2026-12-01 entraram os pares
+  Marshal's Handbook ↔ Guia do Xerife e Player's Guide ↔ Guia do Pistoleiro,
+  gerados só com esses dois e mesclados com os `proposed` antigos; backup
+  anterior em `glossario.2026-12-01.antes.*`; `pares.json` voltou a ter os 5;
+  todas as linhas pendentes revisadas, critérios em `PDF2MD.md` §5.26) e
+  `translate` (modelo
   `gemma:gen`, escolhido pela avaliação). Tradução completa do Hell on the High
   Plains em `saida_livros/traducao/`. Ver `PDF2MD.md` §5.26–5.27.
 - Próximos itens: tabela do topo de `TODO.md` (dois itens aguardam só a

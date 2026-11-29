@@ -908,7 +908,10 @@ os dois já convertidos pelo pacote. Os pares ficam num JSON
 (`glossary/pares.json`: `label`, e para `en` e `pt` o `md`, o `pdf` e o
 `offset`; caminhos relativos ao JSON). Pares usados (2026-11-29): SWADE ↔
 Edição Aventura (Revisada), Deadlands Rule book ↔ Livro de Regras, Companion ↔
-Compêndio (as conversões EN estão em `saida_livros/en/`).
+Compêndio (as conversões EN estão em `saida_livros/en/`). Acrescentados em
+2026-12-01, da edição anterior (Deadlands Reloaded ↔ Deadlands SW): Marshal's
+Handbook ↔ Guia do Xerife e Player's Guide ↔ Guia do Pistoleiro (conversões PT
+em `saida_livros/`, EN em `saida_livros/en/`).
 
 **O arquivo** (`table.py`): colunas `en pt variants class gender status
 confidence source note`, cabeçalho obrigatório em qualquer ordem, `#` comenta.
@@ -920,6 +923,41 @@ automáticos, **regerados a cada execução** a partir de todos os pares: `offic
 corrigir uma linha automática, edite-a e mude o status para `reviewed`. Se o
 extrator achar outra tradução para uma linha manual, ela vai ao relatório.
 `variants`: flexões `en=pt` separadas por `;` (`Marshals=Delegados`).
+
+**Manutenção à mão.** O tradutor lê o TSV como estiver: editar não exige rodar
+o extrator (só para acrescentar ou mudar pares de livros).
+
+| Quero... | Faço |
+|---|---|
+| aprovar um `proposed` (ex.: Fighting = Lutar) | status → `reviewed` |
+| corrigir uma linha automática | corrijo `pt` e status → `reviewed` (se ficar `official`, a próxima execução desfaz) |
+| descartar um par errado | status → `rejected` (não apagar: apagada, a linha volta) |
+| resolver um `divergent` | deixo só a opção certa em `pt`, status → `reviewed` |
+| inserir um termo | linha nova com `en` e `pt` (sem status = `reviewed`) |
+| não traduzir (nome próprio, "Buffalo Bill", "Law & Order Party") | linha com status `keep` (`pt` pode ficar vazio) |
+| plural certo na tradução direta | `variants` (`Edges=Vantagens`); sem variante, o plural vai ao modelo |
+
+Ordem sugerida de revisão: `proposed` das classes `stat` e `skill` (aparecem
+em todo bloco de estatística), depois os `divergent` e os `[REVISAR]` de
+`glossario.relatorio.txt`. Depois de editar, rode `translate` de novo: pelo
+cache, só os segmentos que usam termos alterados voltam ao modelo. Erros no
+arquivo (status desconhecido, `pt` vazio, confiança não numérica) param a
+execução com o número da linha.
+
+Critérios de revisão (combinados com o usuário em 2026-12-01): par errado →
+procurar a tradução no texto do livro PT e corrigir (`reviewed`), senão
+`rejected`; título genérico certo ("Using Miracles", "Background", "Monsters")
+→ `rejected`, porque toda linha `reviewed` é imposta também no texto corrido;
+nome próprio igual nas duas línguas → `keep`; conflito entre edições (Deadlands
+SW/Reloaded × SWADE) → vale a linha `reviewed` da edição atual, e a antiga vai
+para a `note` ("Deadlands SW: …"); na dúvida → fica `proposed` com
+`[REVISAR]` na nota. Revisão feita: 177 linhas pendentes → 25 `proposed`
+(todas com o motivo na nota); backup em `glossario.2026-12-01.antes-revisao.tsv`.
+
+Cuidados: (1) rodar o extrator **regrava o arquivo** em ordem de classe e termo
+e **perde as linhas de comentário `#`** (anotações: use a coluna `note`, que é
+mantida); (2) edite num editor de texto (VS Code): o Excel costuma salvar em
+outra codificação ou com outro separador e estraga acentos e colunas.
 
 **Por que não pela posição**: as edições são de editoras e países diferentes
 (conteúdo a mais, ordem diferente, revisões; o Compêndio difere bastante do
@@ -1015,7 +1053,9 @@ original citado acima de cada trecho traduzido). Opções: `--glossary`,
 - **Modelo** (`model.py`, `translate_model`): lotes da mesma seção (até 300
   palavras, 20 itens) em lista JSON, com o título da seção, o trecho anterior já
   traduzido (contexto, não traduzir) e só os termos do lote; temperatura 0,
-  semente 1. `reasoning_effort: "none"` é obrigatório no `gemma:gen` (gemma4 com
+  semente 1 (parâmetros `translate_model.temperature` e `seed`, ex.:
+  `--set translate_model.temperature=0.2`; outro modelo: `--model qwen:gen`).
+  `reasoning_effort: "none"` é obrigatório no `gemma:gen` (gemma4 com
   "thinking"): sem ele o modelo gasta os tokens pensando e devolve vazio.
   Resposta que não é lista do mesmo tamanho = falha do lote (nunca adivinhada).
 - **Verificações** (`checks.py`, parâmetros em `check_translation`): mesmas
@@ -1076,6 +1116,10 @@ PDFs em `exemplos_pdfs/` (fora do git).
 | (Eng) SWADE | 1 | 735, 5 níveis | livro inteiro | par do glossário (§5.26); Docling com menos quebras de página que páginas (§9) |
 | (Eng) Deadlands - Rule book (SWADE) | 2 | 69, 2 níveis | livro inteiro | par do glossário; marcadores rasos |
 | (Eng) Deadlands - Companion (SWADE) | 2 | 58, 3 níveis | livro inteiro | par do glossário; conteúdo diferente do Compêndio |
+| Deadlands SW - Guia do Xerife | 1 | nenhum | livro inteiro | par do glossário (Marshal's Handbook) |
+| Deadlands SW - Guia do Pistoleiro | 1 | nenhum | livro inteiro | par do glossário (Player's Guide) |
+| Deadlands Reloaded - Marshals Handbook | 3 | 111, 3 níveis | livro inteiro | par do glossário (Guia do Xerife) |
+| Deadlands Reloaded - Players Guide | 5 | 140, 3 níveis | livro inteiro | par do glossário (Guia do Pistoleiro) |
 
 
 ## 7. Testes
