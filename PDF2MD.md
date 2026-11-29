@@ -31,6 +31,7 @@ py -3.12 -m venv venv
   `gemma:gen`), paralelismo 1: as imagens vão uma por vez (custa tempo, não dá
   erro). A conversão verifica no início se o modelo existe (exceto no modo
   `--images ocr`, que não usa o modelo).
+- Opcional, para os testes: `coverage` (medição de cobertura, §7).
 - Opcional: `pip install -e .` instala o comando `pdf2md` (ver `pyproject.toml`).
   Sem isso, use `python -m pdf2md` na raiz do projeto ou o `pdf2md.bat`.
 - A venv foi criada quando o projeto ficava em `C:\dev\py312env`: os atalhos
@@ -283,6 +284,7 @@ padrão do Docling, 0.05, deixava figuras pequenas sem descrição no modo
 | `collapse_blank_lines` | post | no máximo uma linha em branco | — |
 | `join_split_list_items` | post | item de lista partido | §5.21 |
 | `join_split_paragraphs` | post | parágrafo partido por página/coluna | §5.18 |
+| `warn_out_of_order` | post | só avisa: texto fora da ordem de leitura | §5.25 |
 | `warn_missing_text` | post | só avisa: texto do PDF ausente do Markdown | §5.24 |
 | `box_callouts` | output | quadros marcados viram callouts | §5.6, §5.20 |
 | `move_boxes` | output | tira quadro do meio de frase (com o modelo) | §5.12 |
@@ -690,6 +692,24 @@ no meio da coluna, então várias continuações certas ficam a mais de 250
 caracteres e são recusadas, e isso é aceitável). Conferidas por amostragem,
 inclusive no Hell on the High Plains (inglês): nenhuma união errada.
 
+**Trava pela posição** (`join_split_paragraphs.position_check`, **desligada** por
+padrão; 2026-11-28): só quando a trava do texto falha. A é a linha mais baixa da
+sua coluna (entre as de mesma fonte e tamanho; tolerância
+`position_tolerance` = 2 pt) e B a mais alta da coluna **seguinte**: mesma
+página, A na metade esquerda e B na direita; ou página seguinte, A na última
+coluna (ou página de coluna única) e B na primeira. Mesma fonte (nome) e
+tamanho. A união vai ao relatório numa lista própria ("confirmadas pela
+POSIÇÃO"). Medido: nas 4 referências, 4 uniões novas (as 4 recusas do SWADE:
+"…com pouca força física, ⟂ mas que…", PDF 78; "Isso ajudará ⟂ as personagens",
+PDF 242) e as 2 recusas que eram uniões **erradas** continuam recusadas (Livro
+de Regras PDF 135: no PDF "…deixando Kang como vencedor e" continua com "Kwan
+como um cadáver"; Compêndio PDF 75: "…até a" continua com "fertilidade"; nas
+duas, A não está no pé da coluna). Na conversão completa do SWADE
+(`saida_livros/`), 7 uniões, todas certas (3 com B no topo da página seguinte,
+depois de um quadro que o pypdf lê no meio: "por 1 Ponto ⟂ de Poder cada", PDF
+205–206). O "Pequenino" continua recusado. Ligar: `--set
+join_split_paragraphs.position_check=true`.
+
 ### 5.19 Aviso de tabela não reconhecida (`warn_unrecognized_tables`)
 
 Não altera nada. Avisa por página quando há:
@@ -732,6 +752,17 @@ Pega os casos que o usuário apontou no Livro de Regras: veículos (pág. 36), r
 - Mesma trava do PDF de §5.18; uniões e recusas vão para o relatório. Roda antes
   de `join_split_paragraphs`.
 - Medido na regressão: 56 uniões, nenhuma errada; 2 recusadas.
+- **Continuação em maiúscula** (`join_split_list_items.uppercase_continuation`,
+  **desligada** por padrão; 2026-11-28): também une quando A tem o padrão
+  "Nome: texto" e termina sem pontuação, e B começa em maiúscula, tem até
+  `uppercase_max_length` (40) caracteres, não tem ":" e termina em ponto; com a
+  mesma trava do PDF. Lista própria no relatório ("continuação em MAIÚSCULA").
+  Medido nas 4 referências (com o limite em 200, para ver a fronteira): 13
+  uniões, todas certas, o maior B com 31 caracteres ("Robusto: Um segundo
+  resultado de ⟂ Abalado não causa um Ferimento.", "…ignoram penalidades de
+  iluminação por ⟂ Penumbra ou Escuridão.", "Fearless: Immune to Fear and ⟂
+  Intimidation."). "…, ou" + "Escolher uma Vantagem" não entra (A sem "Nome:", B
+  sem ponto). Ligar: `--set join_split_list_items.uppercase_continuation=true`.
 
 ### 5.22 Título sobre imagem pela metade
 
@@ -805,6 +836,39 @@ créditos (falsos ou sem valor); com 40, o fim do glaive (34) escaparia.
 Falsos positivos conhecidos: índices remissivos e linhas de tabela cujas
 colunas o Docling leu em outra ordem.
 
+### 5.25 Aviso de texto fora de ordem (`warn_out_of_order`)
+
+Não altera nada (lê uma cópia das páginas, como §5.24). Cada bloco do Markdown
+(linha de parágrafo, item de lista, título; não tabela nem imagem) com 40+
+caracteres compactos é procurado no texto pypdf da sua página (±1). Se o que
+vem logo antes do começo dele no PDF é o fim do bloco anterior no Markdown (ou
+dos dois anteriores, para linhas curtas como "Persuadir d12"), está em ordem.
+Senão:
+
+1. **Pedaços do mesmo trecho em ordem trocada**: o fim do próprio bloco
+   (`min_self` = 12 caracteres compactos) vem logo antes do começo dele no PDF.
+   Caso-base: "Pequenino" (SWADE PDF 19), "metro de altura, … Medem cerca de um".
+2. **Frase continua em outro lugar**: outro bloco, a até `scan_blocks` (80)
+   blocos, termina sem pontuação final logo antes no PDF. Bloco que começa em
+   maiúscula só conta se vem depois do outro e o outro não termina em palavra
+   toda em maiúsculas (créditos, títulos).
+
+O começo do bloco e o fim do outro têm de aparecer uma vez só na janela; linhas
+de tabela não entram (a ordem do pypdf nelas não é confiável).
+
+Medido em 2026-11-28 nas conversões completas de `saida_livros/` (SWADE, Livro
+de Regras, Compêndio) e na referência do Hell: 12 avisos, todos conferidos e
+verdadeiros. Os casos são frases cortadas por um quadro ("Dificilmente há um
+lugar" + "O EFEITO MORGANA" + "mais inóspito…", Livro de Regras PDF 9), por um
+título no meio ("…ao adentrar" + "## MEDO" + "a tumba perdida", SWADE PDF 142)
+e o "Pequenino". Antes dos ajustes, 7 falsos: fim de bloco repetido na página
+("Patrulheiro Territorial"), bloco anterior curto ignorado ("Persuadir d12"),
+créditos e linha de tabela; resolvidos pelas regras acima. Não pega o caso
+"Pinças" (Livro de Regras PDF 180): lá o próprio pypdf lê o texto na mesma
+ordem errada; só as coordenadas resolveriam (item 8 de `PENDENCIAS.md`). Nem a
+frase cortada por tabela (SWADE PDF 146), que as linhas de tabela ignoradas
+fazem parecer em ordem.
+
 ## 6. Livros de teste
 
 PDFs em `exemplos_pdfs/` (fora do git).
@@ -828,10 +892,10 @@ Sem eles, os testes de regressão são pulados.
 
 | Comando | Tempo | O que confere |
 |---|---|---|
-| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23), aviso de texto ausente (§5.24) |
+| `python -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama` | segundos | config, validação do pipeline, visões do Document, regras de texto sob figuras (§5.14–5.15, §5.23), avisos de texto ausente e fora de ordem (§5.24–5.25), travas de fidelidade (trava do PDF nas uniões, marca d'água fora do relatório, falsos títulos e rótulos), linha de comando e novas tentativas do Ollama. Só texto inventado: rodam num clone limpo |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` nos 4 livros = `tests/golden/post/` (Markdown e relatório, byte a byte); passos desligados = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
-| `python -m unittest tests.test_regression_fake_docling` | ~2 min | conversão inteira com o motor `docling` sobre um **Docling falso** (`tests/fake_docling.py`: documento montado com páginas, imagens e caixas reais do PDF; OCR e modelo falsos e determinísticos) = `golden/fake_docling/`. Roda todo o código de motor, figuras e quadros sem Docling nem Ollama. `PDF2MD_FAKE_CASE=0\|1\|2` roda um caso só |
+| `python -m unittest tests.test_regression_fake_docling` | ~2 min | conversão inteira com o motor `docling` sobre um **Docling falso** (`tests/fake_docling.py`: documento montado com páginas, imagens e caixas reais do PDF; OCR e modelo falsos e determinísticos) = `golden/fake_docling/`. Roda todo o código de motor, figuras e quadros sem Docling nem Ollama. `PDF2MD_FAKE_CASE=0\|1\|2` roda um caso só. Na venv com o Docling real, cada caso roda num subprocesso que esconde o Docling |
 | `python -m unittest discover -s tests -t .` | ~6 min | tudo |
 | `python -m tests.excerpts [filtro] [--images ocr]` | minutos por trecho | **conversão real** (Docling + Ollama) dos trechos de teste, com o que observar em cada um; saída em `tests/runs/` |
 
@@ -844,11 +908,15 @@ passo escreveu cada linha), regrave com `python -m tests.update_golden [post]
 No ambiente Linux do agente (sem o Python do Windows, sem Docling, sem acesso
 ao Ollama do usuário) rodam todos os testes acima menos `excerpts`: use `python3` no lugar do Python da venv.
 
-Na venv do Windows (com o Docling real) o teste do Docling falso é pulado. Para
-rodá-lo mesmo assim, esconda o Docling no processo antes de importar os testes:
-`sys.modules["docling"]` = módulo com `_fake = True` e
-`sys.modules["docling_core"] = None` (o falso escreve os links com `/` em
-qualquer sistema).
+Na venv do Windows (com o Docling real), o teste do Docling falso roda cada caso
+num subprocesso (`fake_docling.run_package_isolated`) que põe
+`sys.modules["docling_core"] = None` antes de importar qualquer coisa (o falso
+escreve os links com `/` em qualquer sistema). Para medir a cobertura, o
+subprocesso não conta: rode tudo num processo só com o Docling escondido desde
+o início (`sys.modules["docling"]` = módulo com `_fake = True` e
+`sys.modules["docling_core"] = None`) e
+`python -m coverage run --source=pdf2md` (o `coverage` está na venv; números em
+`PENDENCIAS.md`, item T).
 
 **Iterar rápido sobre conversões reais:** gere o ponto de retomada uma vez
 (`--engine-set checkpoint_out=true`, de preferência com `--images ocr`) e rode os
@@ -964,3 +1032,12 @@ em `tests/runs/ckpt/` (fora do git).
   mudou, com 19 (SWADE), 4 (Livro de Regras), 4 (Compêndio) e 6 (Hell) avisos
   mais uma linha de resumo cada; Docling falso sem mudança. `update_golden`
   passou a gravar LF também no Windows.
+- **Aviso de texto fora de ordem** (`warn_out_of_order`, 2026-11-28, §5.25):
+  fase 1 do item 8 de `PENDENCIAS.md`, só avisar. Referências do `post`
+  regravadas: só linhas novas no relatório (SWADE 1 aviso, Livro de Regras 5,
+  Compêndio 1, Hell 2, mais o resumo).
+- **Referência do `profile` do Hell regravada** (2026-11-28): as contagens de
+  caracteres por fonte (bookantiqua 90799 → 90796, quatroslab 1028 → 1015)
+  mudaram sem mudança de código. O protótipo `converter_v2.py`, rodado na venv,
+  dá os números novos; a referência tinha sido gravada em outro ambiente
+  (outra versão do pypdf). O Compêndio não mudou.

@@ -23,7 +23,7 @@ onde os Markdowns são usados está fora do escopo.
 | `tests/` | Testes (`PDF2MD.md` §7); `tests/reference/` e `tests/golden/` são texto de livros, fora do git |
 | `exemplos_pdfs/` | PDFs de teste (fora do git: direitos autorais); tabela em `PDF2MD.md` §6 |
 | `pdf2md.bat` | `venv\Scripts\python.exe -m pdf2md` de qualquer pasta |
-| `ferramentas/` | `pdfgrep.py` (busca no texto do PDF), `rodar_livros.sh` (converte os 3 livros de Deadlands/SWADE). `conferir_notas.py` e `ver.py` dependem do vault: fora do escopo |
+| `ferramentas/` | `pdfgrep.py` (busca no texto do PDF), `rodar_livros.sh [pasta]` (converte SWADE, Livro de Regras, Compêndio, Hell e The Abominable, um de cada vez) |
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
 | `saida_livros/` | Conversões completas, fora do git |
 
@@ -97,6 +97,7 @@ onde os Markdowns são usados está fora do escopo.
 
 1. Ler `PDF2MD.md` e `PENDENCIAS.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
-   tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text`) e a regressão do `post`
+   tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text
+   tests.test_out_of_order tests.test_rules tests.test_cli_ollama`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item de `PENDENCIAS.md` que o usuário escolher.

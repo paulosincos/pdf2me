@@ -265,3 +265,41 @@ def run_package(pdf, pages, out_dir, offset=2):
     doc = Pipeline(cfg).run(ctx)
     return (doc.text, [e.as_text() for e in ctx.report.entries],
             files_digest(out_dir / f"{Path(pdf).stem}{suffix}_files"))
+
+
+def real_docling_installed() -> bool:
+    """Is the real Docling importable? (found without importing it: slow)"""
+    import importlib.util
+    mod = sys.modules.get("docling")
+    if mod is not None:
+        return not getattr(mod, "_fake", False)
+    return importlib.util.find_spec("docling") is not None
+
+
+def run_package_isolated(pdf, pages, out_dir, offset=2):
+    """run_package in a child process that hides the real Docling (venv on
+    Windows: the fake only installs itself when Docling was not imported)."""
+    import json
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    result = Path(out_dir) / "fake_result.json"
+    cmd = [sys.executable, "-m", "tests.fake_docling", str(pdf), str(pages[0]), str(pages[1]),
+           str(offset), str(out_dir), str(result)]
+    proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(f"Docling falso no subprocesso falhou:\n{proc.stderr[-3000:]}")
+    data = json.loads(result.read_text(encoding="utf-8"))
+    return data["md"], data["report"], data["images"]
+
+
+if __name__ == "__main__":
+    # child of run_package_isolated: hide the real Docling before anything imports it
+    import json
+    from pathlib import Path
+    sys.modules["docling_core"] = None
+    pdf_arg, a_arg, b_arg, offset_arg, out_arg, result_arg = sys.argv[1:7]
+    md, report, images = run_package(Path(pdf_arg), (int(a_arg), int(b_arg)), out_arg, int(offset_arg))
+    Path(result_arg).write_text(json.dumps({"md": md, "report": report, "images": images},
+                                           ensure_ascii=False), encoding="utf-8")

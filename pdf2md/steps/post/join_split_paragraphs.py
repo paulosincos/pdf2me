@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from ...document import RE_PAGE_MARKER
-from ...pdf.text import neighbors_in_pdf
+from ...pdf.text import continues_by_position, neighbors_in_pdf
 from ...step import Step, register
 from ...text import RE_BOX_MARK
 from .join_split_list_items import RE_LOWER_START, RE_OPEN_END
@@ -30,14 +30,28 @@ class JoinSplitParagraphs(Step):
     phase = "post"
     view = "text"
     description = "Junta parágrafos partidos por quebra de página ou coluna."
-    params = {"min_length": 30, "check_snippet": 20, "max_distance": 250}
+    params = {
+        "min_length": 30,
+        "check_snippet": 20,
+        "max_distance": 250,
+        # second check when the text order fails (§5.18): A at the foot of a column,
+        # B at the top of the next one, same font and size. Off until measured/approved.
+        "position_check": False,
+        "position_tolerance": 2.0,   # pt: "lowest/highest line of the column"
+    }
     uses = {"pdf_text"}
     after = {"join_split_list_items", "collapse_blank_lines"}
 
     def run(self, ctx, doc):
         pdf_text = ctx.data["pdf_text"]
         blocks = re.split(r"\n{2,}", doc.text)
-        out, n, across_pages, joined, refused = [], 0, 0, [], []
+        pdf_page, page = [], None          # PDF page of each block (from the page markers)
+        for b in blocks:
+            m = RE_PAGE_MARKER.match(b.strip())
+            if m:
+                page = int(m.group(1)) + doc.offset
+            pdf_page.append(page)
+        out, n, across_pages, joined, refused, by_position = [], 0, 0, [], [], []
         i = 0
         while i < len(blocks):
             current = blocks[i]
@@ -64,8 +78,16 @@ class JoinSplitParagraphs(Step):
                     break
                 if pdf_text is not None and not neighbors_in_pdf(
                         pdf_text, last, nxt_text, self.p.check_snippet, self.p.max_distance):
-                    refused.append(f"  …{last[-45:]} ⟂ {nxt_text[:45]}…")
-                    break
+                    ok, why = False, ""
+                    if self.p.position_check and pdf_page[i] and pdf_page[j]:
+                        ok, why = continues_by_position(ctx.reader, pdf_page[i], pdf_page[j], last,
+                                                        nxt_text, self.p.check_snippet,
+                                                        self.p.position_tolerance)
+                    if not ok:
+                        refused.append(f"  …{last[-45:]} ⟂ {nxt_text[:45]}…"
+                                       + (f" ({why})" if why else ""))
+                        break
+                    by_position.append(f"  …{last[-45:]} ⟂ {nxt_text[:45]}… ({why})")
                 current = text + " " + nxt.strip()
                 n += 1
                 joined.append(f"  …{last[-45:]} ⟂ {nxt_text[:45]}…"
@@ -81,6 +103,11 @@ class JoinSplitParagraphs(Step):
             rep.review(f"{n} parágrafos partidos foram unidos ({across_pages} através de "
                        "quebra de página; o marcador de página foi para depois do parágrafo):")
             for item in joined:
+                rep.add(item)
+        if by_position:
+            rep.review(f"{len(by_position)} das uniões acima foram confirmadas pela POSIÇÃO no PDF "
+                       "(a ordem do texto do PDF não confirmava):")
+            for item in by_position:
                 rep.add(item)
         if refused:
             rep.review(f"{len(refused)} possíveis parágrafos partidos NÃO foram unidos "
