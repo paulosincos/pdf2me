@@ -3,7 +3,7 @@
 Used to (a) replace a Docling crop by the clean original illustration and
 (b) recover illustrations Docling did not detect (engine export). Drops page
 backgrounds, tiny images, decorative bands, images repeated on several pages
-(frames) and box backgrounds. Port of v2 ``imagens_embutidas`` (PDF2MD.md §5.5).
+(frames) and box backgrounds. (README.md, "Step rules")
 
 Stores in ``ctx.intermediate.embedded``: {pdf page: [{img, aspect, used, box}]}.
 
@@ -26,7 +26,7 @@ class ReadEmbeddedImages(Step):
     name = "read_embedded_images"
     phase = "process"
     engines = {"docling"}
-    description = "Lê as imagens embutidas no PDF (originais limpas; recuperar o que o motor não viu)."
+    description = "Reads the images embedded in the PDF (clean originals; recovers what the engine missed)."
     params = {
         "max_repeat_pages": 3,       # same image on this many pages = frame/band: dropped
         "covered_share": 0.8,        # >= 80% covered by an image drawn later = lower layer
@@ -67,7 +67,7 @@ class ReadEmbeddedImages(Step):
                     items.append((h, im, box))
                 raw[pg] = (page_aspect, items)
             except Exception as error:
-                print(f"  Aviso: não consegui ler as imagens da página {pg}: {error}")
+                print(f"  Warning: could not read the images of page {pg}: {error}")
 
         page_area, page_spans = {}, {}
         for pg in raw:

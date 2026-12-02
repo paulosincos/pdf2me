@@ -4,7 +4,7 @@ Watermarks go from anywhere in a line; running headers only as a whole line,
 never a heading (nor the line right before a heading: "CAPÍTULO 3" + "# Magia").
 Runs before the heading steps: a watermark may be glued to a heading.
 The watermark text is never written to the report (buyer's name/e-mail).
-Port of v2 ``remover_repetidos`` (PDF2MD.md §5.10).
+README.md, "Step rules".
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ class RemoveRepeatedLines(Step):
     name = "remove_repeated_lines"
     phase = "post"
     view = "pages"
-    description = "Remove marcas d'água e cabeçalhos/rodapés corridos."
+    description = "Removes watermarks and running headers/footers."
     requires = {"repeated_lines"}
 
     def run(self, ctx, doc):
@@ -66,12 +66,12 @@ class RemoveRepeatedLines(Step):
         for text, n in removed.items():
             r = next(x for x in repeated if x[0] == text)
             if r[3] == "watermark":
-                ctx.report.review(f"marca d'água removida {n}x (em {r[2]:.0%} das páginas do PDF): "
-                                  f"'oculto, {len(text)} caracteres'")
+                ctx.report.review(f"watermark removed {n}x (on {r[2]:.0%} of the PDF pages): "
+                                  f"'hidden, {len(text)} characters'")
             else:
-                ctx.report.review(f"cabeçalho/rodapé corrido removido {n}x (em {r[2]:.0%} das "
-                                  f"páginas do PDF): '{mask(text)[:70]}'")
+                ctx.report.review(f"running header/footer removed {n}x (on {r[2]:.0%} of the "
+                                  f"PDF pages): '{mask(text)[:70]}'")
         for text, pages in kept_headings.items():
-            ctx.report.review(f"título igual a um cabeçalho corrido mantido (págs. PDF "
+            ctx.report.review(f"heading equal to a running header kept (PDF pages "
                               f"{', '.join(map(str, pages[:8]))}): '{mask(text)[:70]}'")
         return doc

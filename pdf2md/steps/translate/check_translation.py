@@ -15,14 +15,14 @@ from ...translate.checks import check
 class CheckTranslation(Step):
     name = "check_translation"
     phase = "post"
-    description = ("Confere cada tradução (termos do glossário, números e dados, marcas, inglês "
-                   "restante, tamanho); a que falhar volta ao original em inglês com [REVISAR].")
+    description = ("Checks each translation (glossary terms, numbers and dice, marks, leftover "
+                   "English, length); a failing one goes back to the English original with [REVIEW].")
     params = {
         "english_words": ["the", "of", "and", "with", "to", "is", "are", "your", "you", "this",
                           "that", "from", "into", "which"],
         "max_english_words": 3,     # this many common English words left = not translated
         "length_min_words": 12,     # shorter segments: length not checked
-        # PT/EN characters. Official editions (PDF2MD.md §5.27): median 1.12; per
+        # PT/EN characters. Official editions (README.md, "Glossary and translation"): median 1.12; per
         # paragraph p5 0.77, p95 1.54 (1334 pairs); per section p5 1.01, p95 1.24
         "length_ratio_min": 0.8,
         "length_ratio_max": 1.7,
@@ -40,9 +40,9 @@ class CheckTranslation(Step):
                 bad += 1
                 s.attempt, s.translation, s.status = s.translation, None, "failed"
                 s.notes = problems
-                ctx.report.review(f"tradução recusada na verificação final ({'; '.join(problems)}); "
-                                  f"ficou o original: '{s.text[:80]}'", page=s.page)
-        ctx.report.add(f"verificação final: {bad} traduções recusadas")
+                ctx.report.review(f"translation refused by the final check ({'; '.join(problems)}); "
+                                  f"kept the original: '{s.text[:80]}'", page=s.page)
+        ctx.report.add(f"final check: {bad} translations refused")
         return doc
 
 

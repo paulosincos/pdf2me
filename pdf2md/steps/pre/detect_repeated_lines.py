@@ -1,8 +1,7 @@
 """detect_repeated_lines - watermarks and running headers/footers.
 
 Provides ``repeated_lines``: list of (original text, key, fraction of pages,
-kind) with kind "watermark" or "header". Port of v2 ``detectar_repetidos``
-(PDF2MD.md §5.10).
+kind) with kind "watermark" or "header". (README.md, "Step rules")
 
 Measured: running headers in 43-58% of the pages; Tormenta 20 watermark 100%;
 creature stat lines ("Atributos: Agilidade d6...") up to 22%; "Habilidades
@@ -36,7 +35,7 @@ def can_be_repeated(key: str) -> bool:
 class DetectRepeatedLines(Step):
     name = "detect_repeated_lines"
     phase = "pre"
-    description = "Acha marcas d'água e cabeçalhos/rodapés corridos que se repetem nas páginas."
+    description = "Finds watermarks and running headers/footers repeated across pages."
     params = {
         "watermark_min": 0.80,      # in 80%+ of the pages = watermark (removed anywhere in a line)
         "header_min": 0.35,         # in 35%+ = running header (removed only as a whole line)

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pdf2md"
 version = "3.0.0.dev0"
-description = "Converte livros de RPG em PDF para Markdown (Obsidian)"
+description = "Converts tabletop RPG books from PDF to Markdown (Obsidian)"
 requires-python = ">=3.10"
 dependencies = ["pypdf", "Pillow", "numpy"]
 

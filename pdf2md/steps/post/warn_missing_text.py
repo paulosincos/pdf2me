@@ -1,5 +1,5 @@
 """warn_missing_text - changes nothing; reports PDF text that is not in the
-Markdown (PDF2MD.md §5.24).
+Markdown (README.md, "Step rules").
 
 The engine sometimes loses text: lines near a figure, outside its box
 (Numenera PDF 29), pieces of a paragraph split into one-line items. For each
@@ -11,14 +11,14 @@ count (short words are found anywhere). Missing words in a row, across lines,
 form a stretch. Inside a stretch, characters that belong to a piece of
 ``min_match``+ compact characters found in the Markdown are discounted (words
 glued by the PDF); stretches with ``min_missing_chars`` or more left are
-reported as ``[REVISAR] texto do PDF ausente do Markdown``.
+reported as ``[REVIEW] PDF text missing from the Markdown``.
 
 Never reported: lines with a watermark or running header
 (``detect_repeated_lines``: the watermark has personal data), side tabs, and
 lines that repeat on ``repeat_pages`` pages of the range. Text drawn twice
 (outline + fill, Tormenta 20: "Construção de Construção de") is read once.
 
-Errs on the side of not warning. Measured in §5.24.
+Errs on the side of not warning.
 """
 
 from __future__ import annotations
@@ -103,11 +103,11 @@ class WarnMissingText(Step):
     name = "warn_missing_text"
     phase = "post"
     view = "text"     # reads a copy of the pages: a warning never re-joins (changes) the Markdown
-    description = "Só avisa: texto do PDF que não aparece no Markdown."
+    description = "Warning only: PDF text that does not appear in the Markdown."
     params = {
         "page_window": 3,          # Markdown pages around the PDF page searched (±)
         "min_match": 12,           # compact chars for a found run of words to count
-        "min_missing_chars": 30,   # compact chars of a missing stretch to report (§5.24)
+        "min_missing_chars": 30,   # compact chars of a missing stretch to report
         "repeat_pages": 3,         # line on this many pages of the range = repeated, ignored
         "excerpt_chars": 100,
         "max_review_items": 40,
@@ -154,11 +154,11 @@ class WarnMissingText(Step):
         rep = ctx.report
         for pg, size, text in found[:p.max_review_items]:
             excerpt = text if len(text) <= p.excerpt_chars else text[:p.excerpt_chars] + "…"
-            rep.review(f"Pág. PDF {pg}: texto do PDF ausente do Markdown ({size} caract.): '{excerpt}'")
+            rep.review(f"PDF p. {pg}: PDF text missing from the Markdown ({size} chars): '{excerpt}'")
         if len(found) > p.max_review_items:
-            rep.review(f"texto do PDF ausente do Markdown: mais {len(found) - p.max_review_items} "
-                       f"trechos não listados (páginas PDF {', '.join(str(f[0]) for f in found[p.max_review_items:][:30])})")
+            rep.review(f"PDF text missing from the Markdown: {len(found) - p.max_review_items} more "
+                       f"spans not listed (PDF pages {', '.join(str(f[0]) for f in found[p.max_review_items:][:30])})")
         if found:
-            rep.add(f"texto do PDF ausente do Markdown: {len(found)} trechos em "
-                    f"{len({f[0] for f in found})} páginas")
+            rep.add(f"PDF text missing from the Markdown: {len(found)} spans on "
+                    f"{len({f[0] for f in found})} pages")
         return doc

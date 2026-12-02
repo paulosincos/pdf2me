@@ -1,4 +1,4 @@
-"""Offset = PDF page - printed page number. Port of v2 ``estimar_offset`` (PDF2MD.md §5.9).
+"""Offset = PDF page - printed page number. (README.md, "Step rules")
 
 On each sampled page, lines that are only a 1-3 digit number vote for
 (page - number); the most voted offset wins. Pages with a number that does

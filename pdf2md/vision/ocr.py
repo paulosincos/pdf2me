@@ -17,7 +17,7 @@ class Ocr:
                 from rapidocr import RapidOCR
                 self._engine = RapidOCR(params={"Global.log_level": "error"})
             except Exception as error:
-                print(f"  Aviso: OCR indisponível ({error}); títulos desenhados ficam como imagem.")
+                print(f"  Warning: OCR unavailable ({error}); drawn headings stay as images.")
         return self._engine
 
     def lines(self, img):

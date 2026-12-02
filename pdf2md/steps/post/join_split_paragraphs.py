@@ -3,8 +3,8 @@ grupo de") joined with the next one starting in lowercase ("bandidos …"),
 even across a page marker. Skipped page markers go AFTER the joined paragraph:
 the page cited stays the one where the paragraph starts. Box text (⟦Qn⟧) only
 joins inside the same box. Before joining, the PDF text must show the two
-parts in sequence (avoids joining text the engine put out of order). Port of
-v2 ``unir_paragrafos`` (PDF2MD.md §5.18).
+parts in sequence (avoids joining text the engine put out of order).
+README.md, "Step rules".
 """
 
 from __future__ import annotations
@@ -29,12 +29,12 @@ class JoinSplitParagraphs(Step):
     name = "join_split_paragraphs"
     phase = "post"
     view = "text"
-    description = "Junta parágrafos partidos por quebra de página ou coluna."
+    description = "Joins paragraphs split by a page or column break."
     params = {
         "min_length": 30,
         "check_snippet": 20,
         "max_distance": 250,
-        # second check when the text order fails (§5.18): A at the foot of a column,
+        # second check when the text order fails: A at the foot of a column,
         # B at the top of the next one, same font and size. Off until measured/approved.
         "position_check": False,
         "position_tolerance": 2.0,   # pt: "lowest/highest line of the column"
@@ -91,7 +91,7 @@ class JoinSplitParagraphs(Step):
                 current = text + " " + nxt.strip()
                 n += 1
                 joined.append(f"  …{last[-45:]} ⟂ {nxt_text[:45]}…"
-                              + (f" (através de {markers[0].strip('`')})" if markers else ""))
+                              + (f" (across {markers[0].strip('`')})" if markers else ""))
                 if markers:
                     across_pages += 1
                     blocks[j + 1:j + 1] = markers      # reappear right after the joined paragraph
@@ -100,18 +100,18 @@ class JoinSplitParagraphs(Step):
             i += 1
         rep = ctx.report
         if n:
-            rep.review(f"{n} parágrafos partidos foram unidos ({across_pages} através de "
-                       "quebra de página; o marcador de página foi para depois do parágrafo):")
+            rep.review(f"{n} split paragraphs were joined ({across_pages} across a "
+                       "page break; the page marker went after the paragraph):")
             for item in joined:
                 rep.add(item)
         if by_position:
-            rep.review(f"{len(by_position)} das uniões acima foram confirmadas pela POSIÇÃO no PDF "
-                       "(a ordem do texto do PDF não confirmava):")
+            rep.review(f"{len(by_position)} of the joins above were confirmed by POSITION in the PDF "
+                       "(the PDF text order did not confirm them):")
             for item in by_position:
                 rep.add(item)
         if refused:
-            rep.review(f"{len(refused)} possíveis parágrafos partidos NÃO foram unidos "
-                       "(no PDF as partes não estão em sequência; pode ser texto fora de ordem):")
+            rep.review(f"{len(refused)} possible split paragraphs were NOT joined "
+                       "(the parts are not in sequence in the PDF; may be out-of-order text):")
             for item in refused:
                 rep.add(item)
         doc.text = "\n\n".join(out)

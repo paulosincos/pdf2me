@@ -13,16 +13,16 @@ from ...translate.lookup import Glossary
 class GlossaryLookup(Step):
     name = "glossary_lookup"
     phase = "post"
-    description = ("Carrega o glossário (TSV) e acha os termos dele em cada segmento; termos "
-                   "'divergent' vão ao relatório, não ao modelo.")
-    params = {"path": "glossary/glossario.tsv", "include_proposed": False}
+    description = ("Loads the glossary (TSV) and finds its terms in each segment; 'divergent' "
+                   "terms go to the report, not to the model.")
+    params = {"path": "glossary/glossary.tsv", "include_proposed": False}
     requires = frozenset({"segments"})
     provides = frozenset({"glossary"})
 
     def run(self, ctx, doc):
         path = Path(self.p.path)
         if not path.is_file():
-            raise FileNotFoundError(f"glossário não encontrado: {path} (use --glossary)")
+            raise FileNotFoundError(f"glossary not found: {path} (use --glossary)")
         terms = table.load(path)
         g = Glossary(terms, self.p.include_proposed)
         ctx.data["glossary"] = g
@@ -37,7 +37,7 @@ class GlossaryLookup(Step):
             for key, t in divergent.items():
                 if key not in seen_divergent and t.en in s.text:
                     seen_divergent.add(key)
-                    ctx.report.review(f"termo com traduções diferentes no glossário, não usado: "
+                    ctx.report.review(f"term with different translations in the glossary, not used: "
                                       f"'{t.en}' = {t.pt}", page=s.page)
-        ctx.report.add(f"glossário {path.name}: {len(g.terms)} termos usáveis; {found} ocorrências")
+        ctx.report.add(f"glossary {path.name}: {len(g.terms)} usable terms; {found} occurrences")
         return doc

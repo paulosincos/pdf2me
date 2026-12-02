@@ -1,7 +1,7 @@
 """handle_figures - decides, for every Docling figure: title banner (becomes a
 heading), ornament (dropped), drawing (image saved) or transcription (text in
-place of the image). When in doubt the image is kept. PDF2MD.md
-§5.4-5.5, §5.20. Port of v2 ``tratar_ilustracoes``.
+place of the image). When in doubt the image is kept. README.md,
+"Step rules".
 
 - ornaments: smaller than ``min_side_px`` or ``min_page_area`` of the page;
   box frame corners (small, no text, centre inside a box background;
@@ -62,7 +62,7 @@ class HandleFigures(Step):
     name = "handle_figures"
     phase = "process"
     engines = {"docling"}
-    description = "Decide cada figura: título, ornamento, desenho (salvo) ou transcrição."
+    description = "Decides each figure: heading, ornament, drawing (saved) or transcription."
     params = {
         "min_side_px": 48,
         "min_page_area": 0.003,
@@ -80,8 +80,8 @@ class HandleFigures(Step):
         from docling_core.types.doc import ImageRef
         st, p, reader = ctx.intermediate, self.p, ctx.image_reader
         stats = st.stats
-        stats.update({"salvas": 0, "transcritas": 0, "ornamentos ignorados": 0,
-                      "duplicadas reaproveitadas": 0, "sem imagem": 0})
+        stats.update({"saved": 0, "transcribed": 0, "ornaments ignored": 0,
+                      "duplicates reused": 0, "no image": 0})
         box_cache = {}
 
         def ref(uri, size):
@@ -92,35 +92,35 @@ class HandleFigures(Step):
             key = f"__transcricao_{k:05d}__"
             if img is None:
                 picture.image = None
-                stats["sem imagem"] += 1
+                stats["no image"] += 1
                 continue
             if k in st.banners:
                 level, title = st.banners[k]
                 clear_description(picture)
                 st.transcriptions[key] = "#" * level + " " + title
                 picture.image = ref(key, img.size)
-                stats["títulos desenhados"] = stats.get("títulos desenhados", 0) + 1
+                stats["drawn headings"] = stats.get("drawn headings", 0) + 1
                 continue
             width, height = img.size
             if min(width, height) < p.min_side_px or st.relative_area(picture) < p.min_page_area:
                 picture.image = None
-                stats["ornamentos ignorados"] += 1
+                stats["ornaments ignored"] += 1
                 continue
             if self.frame_ornament(ctx, picture, img, box_cache):
                 picture.image = None
-                stats["ornamentos de quadro ignorados"] = stats.get("ornamentos de quadro ignorados", 0) + 1
+                stats["box ornaments ignored"] = stats.get("box ornaments ignored", 0) + 1
                 continue
             if self.page_number_ornament(ctx, picture, img):
                 picture.image = None
-                stats["números de página ignorados"] = stats.get("números de página ignorados", 0) + 1
+                stats["page numbers ignored"] = stats.get("page numbers ignored", 0) + 1
                 continue
             page = st.page_of(picture)
             if k in st.recovered_text:
                 description = DRAWING      # the text comes from the PDF; the image stays as art
                 if st.recovered_text[k]:
-                    stats["texto real recuperado"] = stats.get("texto real recuperado", 0) + 1
+                    stats["real text recovered"] = stats.get("real text recovered", 0) + 1
                 else:
-                    stats["com texto real já exportado"] = stats.get("com texto real já exportado", 0) + 1
+                    stats["real text already exported"] = stats.get("real text already exported", 0) + 1
             else:
                 description = reader.read(img, stats, page, docling_description(picture))
             clear_description(picture)     # the description must not reach the output
@@ -128,19 +128,19 @@ class HandleFigures(Step):
             original = self.match_embedded(st.embedded, page, img)
             if is_drawing and original is not None:
                 img = original              # original illustration, without the page crop
-                stats["trocadas pela original do PDF"] = stats.get("trocadas pela original do PDF", 0) + 1
+                stats["swapped for the PDF original"] = stats.get("swapped for the PDF original", 0) + 1
             if is_drawing:
                 info = st.hash_info[h]
                 if info["file"] and info["n"] >= p.repeat_ornament:
                     name = info["file"]
-                    stats["duplicadas reaproveitadas"] += 1
+                    stats["duplicates reused"] += 1
                 else:
                     st.counter += 1
-                    name = f"ilustracao_{st.counter:03d}.png"
+                    name = f"figure_{st.counter:03d}.png"
                     st.image_dir.mkdir(parents=True, exist_ok=True)
                     to_png(img).save(st.image_dir / name, format="PNG")
                     info["file"] = name
-                    stats["salvas"] += 1
+                    stats["saved"] += 1
                 uri = f"{st.image_dir.name}/{name}"
                 if st.recovered_text.get(k):
                     link = urllib.parse.quote(Path(uri).as_posix())
@@ -150,8 +150,8 @@ class HandleFigures(Step):
             else:
                 st.transcriptions[key] = description
                 picture.image = ref(key, (width, height))
-                stats["transcritas"] += 1
-        print("Ilustrações: " + ", ".join(f"{k}: {v}" for k, v in stats.items()))
+                stats["transcribed"] += 1
+        print("Figures: " + ", ".join(f"{k}: {v}" for k, v in stats.items()))
 
     def frame_ornament(self, ctx, picture, img, cache) -> bool:
         """Corner/edge decoration of a box: small, no text, centre inside (or on

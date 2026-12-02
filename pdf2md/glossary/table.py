@@ -91,28 +91,28 @@ def load(path: Path) -> list[Term]:
     header = [h.strip().lower() for h in rows[0][1].split("\t")]
     unknown = [h for h in header if h and h not in COLUMNS]
     if "en" not in header or "pt" not in header or unknown:
-        raise GlossaryError(f"{path.name}: cabeçalho deve ter as colunas en e pt "
-                            f"(conhecidas: {', '.join(COLUMNS)}); desconhecidas: {unknown}")
+        raise GlossaryError(f"{path.name}: the header must have the en and pt columns "
+                            f"(known: {', '.join(COLUMNS)}); unknown: {unknown}")
     out = []
     for n, line in rows[1:]:
         cells = [c.strip() for c in line.split("\t")]
         values = dict(zip(header, cells))
         en, pt = values.get("en", ""), values.get("pt", "")
         if not en:
-            raise GlossaryError(f"{path.name}, linha {n}: coluna en vazia")
+            raise GlossaryError(f"{path.name}, line {n}: empty en column")
         status = values.get("status", "").lower() or "reviewed"
         if status not in STATUSES:
-            raise GlossaryError(f"{path.name}, linha {n}: status {status!r} desconhecido "
+            raise GlossaryError(f"{path.name}, line {n}: unknown status {status!r} "
                                 f"(use {', '.join(STATUSES)})")
         if status == "keep" and not pt:
             pt = en
         if not pt and status != "rejected":
-            raise GlossaryError(f"{path.name}, linha {n}: coluna pt vazia")
+            raise GlossaryError(f"{path.name}, line {n}: empty pt column")
         conf = values.get("confidence", "")
         try:
             confidence = float(conf.replace(",", ".")) if conf else None
         except ValueError:
-            raise GlossaryError(f"{path.name}, linha {n}: confiança {conf!r} não é número") from None
+            raise GlossaryError(f"{path.name}, line {n}: confidence {conf!r} is not a number") from None
         out.append(Term(en=en, pt=pt, variants=values.get("variants", ""),
                         cls=values.get("class", ""), gender=values.get("gender", ""),
                         status=status, confidence=confidence, source=values.get("source", ""),
@@ -168,8 +168,8 @@ def merge(existing: list[Term], found: list[Term], report=None) -> list[Term]:
         old = by_key.get(key)
         if old is not None:
             if old.status != "rejected" and report is not None and not _same_options(old, term):
-                report.review(f"glossário: '{old.en}' está como '{old.pt}' ({old.status}, linha "
-                              f"{old.line}), mas o extrator achou '{term.pt}' ({term.source})")
+                report.review(f"glossary: '{old.en}' is '{old.pt}' ({old.status}, line "
+                              f"{old.line}), but the extractor found '{term.pt}' ({term.source})")
             continue
         out.append(term)
     return out
@@ -192,12 +192,12 @@ def _join(group: list[Term]) -> Term:
         weak = sorted({t.pt for t in group if normalize(t.pt) not in strong})
         joined = _join_options([t for t in group if normalize(t.pt) in strong])
         if weak:
-            joined.note = "; ".join(x for x in (joined.note, "também proposto: " + ", ".join(weak)) if x)
+            joined.note = "; ".join(x for x in (joined.note, "also proposed: " + ", ".join(weak)) if x)
         return joined
     return _join_options(group)
 
 
-WEAK_NOTES = {"par pela ordem": 0, "par por eliminação": 1}
+WEAK_NOTES = {"pair by order": 0, "pair by elimination": 1}
 
 
 def evidence(t: Term) -> int:
@@ -237,13 +237,13 @@ def _join_options(group: list[Term]) -> Term:
         others = sorted({t.pt for k, ts in options.items() if k != winners[0] for t in ts})
         return Term(en=lead.en, pt=lead.pt, variants=lead.variants, cls=classes or lead.cls,
                     gender=lead.gender, status="proposed", confidence=lead.confidence,
-                    source=sources, note="; ".join(x for x in (lead.note, "evidência mais fraca para: "
+                    source=sources, note="; ".join(x for x in (lead.note, "weaker evidence for: "
                                                                + ", ".join(others)) if x))
     # most frequent option first
     ranked = sorted(options.values(), key=lambda ts: (-len(ts), -max(t.confidence or 0 for t in ts)))
     return Term(en=best.en, pt=OPTION_SEP.join(ts[0].pt for ts in ranked), cls=classes or best.cls,
                 status="divergent", confidence=min(t.confidence or 0 for t in group),
-                source=sources, note="traduções diferentes entre livros/trechos")
+                source=sources, note="different translations across books/sections")
 
 
 __all__ = ["COLUMNS", "MANUAL", "AUTOMATIC", "STATUSES", "Term", "GlossaryError", "load",

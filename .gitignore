@@ -1,13 +1,13 @@
 venv
 __pycache__/
 *.egg-info/
-# texto integral de livros e PDFs (direitos autorais): ficam só no disco
-exemplos_pdfs/
-saida_livros/
+# full book text and PDFs (copyright): kept on disk only
+sample_pdfs/
+book_outputs/
 tests/reference/
 tests/golden/
-# conversões reais dos testes (tests/excerpts.py, tests/parity_docling.py)
+# real conversions of the tests (tests/excerpts.py)
 tests/runs/
-# glossário (termos dos livros) e cache da tradução: ficam só no disco
+# glossary (book terms) and translation cache: kept on disk only
 /glossary/
-/.cache_traducao/
+/.translation_cache/

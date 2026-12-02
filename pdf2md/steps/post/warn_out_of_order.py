@@ -1,5 +1,5 @@
 """warn_out_of_order - changes nothing; reports text the engine put out of
-reading order (PDF2MD.md §5.25).
+reading order (README.md, "Step rules").
 
 Each Markdown block (paragraph, list item, heading; not tables or images)
 is looked up in the pypdf text of its page (±1). If the text right before
@@ -75,7 +75,7 @@ class WarnOutOfOrder(Step):
     # rejoined is not reported again (Livro de Regras PDF 9 and 19, Compêndio 21)
     phase = "output"
     view = "text"     # reads a copy: a warning never changes the Markdown
-    description = "Só avisa: texto fora da ordem de leitura do PDF."
+    description = "Warning only: text out of the PDF reading order."
     params = {
         "snippet": 20,          # compact chars of a block start / end looked up in the PDF
         "max_gap": 3,           # compact chars allowed between the two in the PDF
@@ -114,8 +114,8 @@ class WarnOutOfOrder(Step):
                 continue                         # the Markdown predecessor ends there: in order
             n = common_suffix(c, upto)
             if n >= p.min_self and len(c) >= 3 * p.snippet and window.count(c[-n:]) == 1:
-                found.append((pg, f"pedaços do mesmo trecho em ordem trocada: '…{t[-p.excerpt_chars:]}' "
-                                  f"vem antes de '{t[:p.excerpt_chars]}…' no PDF"))
+                found.append((pg, f"pieces of the same span swapped: '…{t[-p.excerpt_chars:]}' "
+                                  f"comes before '{t[:p.excerpt_chars]}…' in the PDF"))
                 continue
             before = upto[-(p.snippet + p.max_gap):]
             for j in range(max(0, k - p.scan_blocks), min(len(blocks), k + p.scan_blocks)):
@@ -133,16 +133,16 @@ class WarnOutOfOrder(Step):
                 if (x[2][-p.snippet:], head) in seen:
                     break                        # same pair already reported (repeated text)
                 seen.add((x[2][-p.snippet:], head))
-                where = f"{abs(k - j)} blocos {'antes' if j > k else 'depois'}"
-                found.append((pg, f"frase continua em outro lugar ({where}): "
+                where = f"{abs(k - j)} blocks {'before' if j > k else 'after'}"
+                found.append((pg, f"sentence continues elsewhere ({where}): "
                                   f"'…{x[1][-p.excerpt_chars:]}' ⟂ '{t[:p.excerpt_chars]}…'"))
                 break
         rep = ctx.report
         for pg, msg in found[:p.max_review_items]:
-            rep.review(f"Pág. PDF {pg}: possível texto fora de ordem: {msg}")
+            rep.review(f"PDF p. {pg}: possible out-of-order text: {msg}")
         if len(found) > p.max_review_items:
-            rep.review(f"possível texto fora de ordem: mais {len(found) - p.max_review_items} casos "
-                       f"não listados (páginas PDF {', '.join(str(f[0]) for f in found[p.max_review_items:][:30])})")
+            rep.review(f"possible out-of-order text: {len(found) - p.max_review_items} more cases "
+                       f"not listed (PDF pages {', '.join(str(f[0]) for f in found[p.max_review_items:][:30])})")
         if found:
-            rep.add(f"possível texto fora de ordem: {len(found)} casos em {len({f[0] for f in found})} páginas")
+            rep.add(f"possible out-of-order text: {len(found)} cases on {len({f[0] for f in found})} pages")
         return doc

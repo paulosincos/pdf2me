@@ -27,6 +27,6 @@ class TestRegressionFakeDocling(unittest.TestCase):
             with self.subTest(case=key), tempfile.TemporaryDirectory() as tmp:
                 md, report, images = run(pdf, (a, b), tmp)
                 self.assertEqual(Counter(report), Counter(json.loads(
-                    golden("fake_docling", f"{key}.relatorio.json").read_text(encoding="utf-8"))))
+                    golden("fake_docling", f"{key}.report.json").read_text(encoding="utf-8"))))
                 self.assertEqual(md, golden("fake_docling", f"{key}.md").read_text(encoding="utf-8"))
                 self.assertEqual(images, json.loads(golden("fake_docling", f"{key}.images.json").read_text()))

@@ -16,8 +16,8 @@ from .check_translation import check_params
 class TranslateModel(Step):
     name = "translate_model"
     phase = "post"
-    description = ("Traduz os segmentos restantes com o modelo do Ollama, em lotes da mesma seção, "
-                   "com o glossário do lote; confere cada um e tenta de novo apontando o problema.")
+    description = ("Translates the remaining segments with the Ollama model, in batches of the same section, "
+                   "with the batch glossary; checks each one and retries pointing out the problem.")
     params = {
         "batch_words": 300,
         "batch_items": 20,
@@ -26,7 +26,7 @@ class TranslateModel(Step):
         "seed": 1,
         "reasoning_effort": "none",  # "" = do not send (models without "thinking")
         "context_chars": 600,        # previous translated text sent as context
-        "cache_dir": ".cache_traducao",  # "" = no cache
+        "cache_dir": ".translation_cache",  # "" = no cache
         "progress_every": 10,        # batches between progress lines
     }
     requires = frozenset({"segments"})
@@ -61,11 +61,11 @@ class TranslateModel(Step):
             if self.p.progress_every and (n % self.p.progress_every == 0 or n == len(batches)):
                 spent = time.time() - t0
                 eta = spent / n * (len(batches) - n)
-                print(f"Tradução: lote {n}/{len(batches)}; {stats['model']} pelo modelo, "
-                      f"{stats['cache']} do cache, {stats['failed']} recusados; "
-                      f"faltam ~{eta / 60:.0f} min", flush=True)
-        ctx.report.add(f"modelo {ollama.model}: {stats['model']} segmentos traduzidos, "
-                       f"{stats['cache']} do cache, {stats['failed']} recusados (ficaram em inglês)")
+                print(f"Translation: batch {n}/{len(batches)}; {stats['model']} by the model, "
+                      f"{stats['cache']} from cache, {stats['failed']} refused; "
+                      f"~{eta / 60:.0f} min left", flush=True)
+        ctx.report.add(f"model {ollama.model}: {stats['model']} segments translated, "
+                       f"{stats['cache']} from cache, {stats['failed']} refused (kept in English)")
         return doc
 
     # -- helpers ---------------------------------------------------------------
@@ -119,12 +119,12 @@ class TranslateModel(Step):
                              self._glossary(todo))
         except Exception as error:      # Ollama down/timeout: this batch stays in English
             out = None
-            ctx.report.review(f"o modelo não respondeu ({error}); {len(todo)} segmentos ficaram "
-                              f"em inglês", page=todo[0].page)
+            ctx.report.review(f"the model did not answer ({error}); {len(todo)} segments kept "
+                              f"in English", page=todo[0].page)
         if out is None:                 # bad answer for the batch: one by one
             out = [None] * len(todo)
         for s, tr in zip(todo, out):
-            problems = check(s.protected, tr, s.hits, checks) if tr is not None else ["sem resposta"]
+            problems = check(s.protected, tr, s.hits, checks) if tr is not None else ["no answer"]
             tries = 0
             while problems and tries < self.p.retries:
                 tries += 1
@@ -139,8 +139,8 @@ class TranslateModel(Step):
             if problems:
                 s.attempt, s.status, s.notes = tr or "", "failed", problems
                 stats["failed"] += 1
-                ctx.report.review(f"tradução recusada ({'; '.join(problems)}); ficou o original: "
-                                  f"'{s.text[:80]}'" + (f" | tentativa: '{tr[:80]}'" if tr else ""),
+                ctx.report.review(f"translation refused ({'; '.join(problems)}); kept the original: "
+                                  f"'{s.text[:80]}'" + (f" | attempt: '{tr[:80]}'" if tr else ""),
                                   page=s.page)
             else:
                 s.translation, s.status = tr, "model"

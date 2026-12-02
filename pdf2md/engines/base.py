@@ -33,7 +33,7 @@ class Engine:
     def __init__(self, **overrides):
         unknown = set(overrides) - set(self.params)
         if unknown:
-            raise ValueError(f"motor '{self.name}': parâmetro(s) desconhecido(s): {sorted(unknown)}")
+            raise ValueError(f"engine '{self.name}': unknown parameter(s): {sorted(unknown)}")
         self.p = {**self.params, **overrides}
 
     def load(self, ctx) -> None:

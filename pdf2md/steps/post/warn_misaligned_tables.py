@@ -1,6 +1,6 @@
 """warn_misaligned_tables - changes nothing; reports tables the engine may
 have read misaligned: a numeric column with many empty cells, or two numbers
-in one cell ("49 50"). Port of v2 ``avisar_tabelas_suspeitas`` (PDF2MD.md §5.7)."""
+in one cell ("49 50"). (README.md, "Step rules")"""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class WarnMisalignedTables(Step):
     name = "warn_misaligned_tables"
     phase = "post"
     view = "pages"
-    description = "Só avisa: tabelas possivelmente desalinhadas pelo motor."
+    description = "Warning only: tables possibly misaligned by the engine."
     params = {"min_rows": 4, "numeric_share": 0.7, "min_empty": 2, "empty_share": 0.2}
     after = {"rebuild_roll_tables"}
 
@@ -36,11 +36,11 @@ class WarnMisalignedTables(Step):
                         if filled and len(numeric) >= p.numeric_share * len(filled):
                             empty = len(values) - len(filled)
                             if empty >= max(p.min_empty, p.empty_share * len(values)):
-                                reasons.append(f"{empty} células vazias numa coluna numérica")
+                                reasons.append(f"{empty} empty cells in a numeric column")
                             if any(re.fullmatch(r"\d+\s+\d+", v) for v in filled):
-                                reasons.append("dois números na mesma célula")
+                                reasons.append("two numbers in the same cell")
                     if reasons:
-                        ctx.report.review(f"Pág. PDF {page.pdf_page}: tabela possivelmente desalinhada "
+                        ctx.report.review(f"PDF p. {page.pdf_page}: table possibly misaligned "
                                           f"({'; '.join(sorted(set(reasons)))}): '{block[0][:60].strip()}…'")
                 block = []
         return doc

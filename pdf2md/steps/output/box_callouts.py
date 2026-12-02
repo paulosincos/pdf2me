@@ -2,8 +2,7 @@
 callout ``> [!note] Title``. If the box starts with a heading, it becomes the
 callout title (also a title split in two lines: "O EFEITO" + "## MORGANA").
 Must run after the post steps: they skip lines starting with ">", and the
-headings/tables inside boxes must be fixed first. Port of v2
-``aplicar_callouts`` (PDF2MD.md §5.6, §5.20).
+headings/tables inside boxes must be fixed first. (README.md, "Step rules")
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ class BoxCallouts(Step):
     name = "box_callouts"
     phase = "output"
     view = "text"
-    description = "Transforma os quadros flutuantes marcados em callouts do Obsidian."
+    description = "Turns the marked floating boxes into Obsidian callouts."
     params = {"callout_type": "note", "max_split_title": 40}
 
     def run(self, ctx, doc):

@@ -1,5 +1,4 @@
-"""Rules for real PDF text under figures and glued blocks (PDF2MD.md §5.15,
-§5.22-5.24). No PDF needed: inputs copied from the measured cases."""
+"""Rules for real PDF text under figures and glued blocks (README.md, "Step rules"). No PDF needed: inputs copied from the measured cases."""
 
 import unittest
 from types import SimpleNamespace

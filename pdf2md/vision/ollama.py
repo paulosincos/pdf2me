@@ -1,5 +1,4 @@
-"""Ollama client (OpenAI-compatible API) with retries. Port of v2
-``_chamar_ollama`` / ``consultar_ollama_*`` / ``verificar_modelo`` (PDF2MD.md §5.13)."""
+"""Ollama client (OpenAI-compatible API) with retries. (README.md, "Step rules")"""
 
 from __future__ import annotations
 
@@ -51,7 +50,7 @@ class Ollama:
                 if attempt == self.retries - 1:
                     raise
                 wait = self.retry_waits[min(attempt, len(self.retry_waits) - 1)]
-                print(f"Aviso: Ollama falhou ({error}); nova tentativa em {wait} s...", flush=True)
+                print(f"Warning: Ollama failed ({error}); retrying in {wait} s...", flush=True)
                 time.sleep(wait)
 
     def describe_image(self, img, prompt: str) -> str:
@@ -71,7 +70,7 @@ class Ollama:
             with urllib.request.urlopen(f"{self.url}/api/tags", timeout=10) as resp:
                 names = [m["name"] for m in json.loads(resp.read().decode("utf-8"))["models"]]
         except Exception as error:
-            raise OllamaError(f"não foi possível falar com o Ollama em {self.url}: {error}") from None
+            raise OllamaError(f"could not reach Ollama at {self.url}: {error}") from None
         if self.model not in names and f"{self.model}:latest" not in names:
-            raise OllamaError(f"o modelo '{self.model}' não existe no Ollama. Disponíveis: "
+            raise OllamaError(f"model '{self.model}' does not exist in Ollama. Available: "
                               + ", ".join(names) + " (use --model NOME)")

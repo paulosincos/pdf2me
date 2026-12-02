@@ -5,8 +5,7 @@ A document has two interchangeable views:
 - ``text``: the whole Markdown as one string;
 - ``pages``: a list of :class:`Page`, split at the page markers.
 
-Converting between views is done only when a step asks for the other view, and
-uses exactly the split/join rules of the v2 prototype, so a step never changes
+Converting between views is done only when a step asks for the other view; split and join are exact inverses, so a step never changes
 the text unless it means to. Steps may mutate ``pages`` in place.
 """
 

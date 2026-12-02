@@ -59,7 +59,7 @@ class TestConfig(unittest.TestCase):
                                         "report": {"level": "all"}})
             child = self.write(d, "child.json", {"extends": "base.json"})
             self.assertEqual(config.report_level(config.load(child)), "all")
-        for bad in ({"level": "tudo"}, {"nivel": "all"}):
+        for bad in ({"level": "everything"}, {"lvl": "all"}):
             with self.subTest(bad=bad), self.assertRaises(ConfigError):
                 config.report_level({"report": bad})
 
@@ -68,37 +68,37 @@ class TestReportWrite(unittest.TestCase):
     def test_levels(self):
         from pdf2md.report import Report
         rep = Report()
-        rep.add("nível ajustado")
-        rep.review("conferir")
+        rep.add("level adjusted")
+        rep.review("check this")
         with tempfile.TemporaryDirectory() as d:
             base = Path(d) / "x.md"
             txt, jsonl = rep.write(base)
             text = txt.read_text(encoding="utf-8")
-            self.assertIn("[REVISAR] conferir", text)
-            self.assertNotIn("nível ajustado", text)
-            self.assertIn("1 alterações automáticas omitidas", text)
+            self.assertIn("[REVIEW] check this", text)
+            self.assertNotIn("level adjusted", text)
+            self.assertIn("1 automatic changes omitted", text)
             self.assertEqual(len(jsonl.read_text(encoding="utf-8").splitlines()), 1)
             txt, jsonl = rep.write(base, "all")
             self.assertEqual(txt.read_text(encoding="utf-8"), rep.to_text())
             self.assertEqual(len(jsonl.read_text(encoding="utf-8").splitlines()), 2)
 
     def test_details_of_a_review_item_kept(self):
-        """'N … NÃO foram unidos:' + one line per case: the cases are not omitted"""
+        """'N … were NOT joined:' + one line per case: the cases are not omitted"""
         from pdf2md.report import Report
         rep = Report()
         rep.current_step = "join"
-        rep.add("unido: A + B")
-        rep.review("2 possíveis parágrafos partidos NÃO foram unidos:")
-        rep.add("caso 1")
-        rep.add("caso 2")
-        rep.current_step = "outro"
-        rep.add("alteração de outro passo")
+        rep.add("joined: A + B")
+        rep.review("2 possible split paragraphs were NOT joined:")
+        rep.add("case 1")
+        rep.add("case 2")
+        rep.current_step = "other"
+        rep.add("change by another step")
         with tempfile.TemporaryDirectory() as d:
             text = rep.write(Path(d) / "x.md")[0].read_text(encoding="utf-8")
-        self.assertIn("NÃO foram unidos:\ncaso 1\ncaso 2\n", text)
-        self.assertNotIn("unido: A + B", text)
-        self.assertNotIn("outro passo", text)
-        self.assertTrue(text.startswith("# 1 itens para revisar; 2 alterações"))
+        self.assertIn("were NOT joined:\ncase 1\ncase 2\n", text)
+        self.assertNotIn("joined: A + B", text)
+        self.assertNotIn("another step", text)
+        self.assertTrue(text.startswith("# 1 items to review; 2 automatic changes"))
 
 
 class TestJoinPartLabels(unittest.TestCase):

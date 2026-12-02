@@ -2,7 +2,7 @@
 +4: A barata tem uma") joined with the NEXT item starting in lowercase ("-
 concha dura."), its continuation split by the engine. A next item in uppercase
 is not joined: "…ou" + "Escolher uma Vantagem" are different options. Same PDF
-check as join_split_paragraphs. Port of v2 ``unir_itens_partidos`` (PDF2MD.md §5.21).
+check as join_split_paragraphs. (README.md, "Step rules")
 
 Measured: 56 joins in the regression, none wrong (2026-11-28).
 """
@@ -27,14 +27,14 @@ class JoinSplitListItems(Step):
     name = "join_split_list_items"
     phase = "post"
     view = "text"
-    description = "Junta item de lista partido ao item anterior (continuação em minúscula)."
+    description = "Joins a split list item to the previous one (lowercase continuation)."
     params = {
         "min_item_length": 15,   # "- Tamanho 2: Gado pesa mais de meia" (35); "- 2" of a broken table stays
         "check_snippet": 20,     # compact characters of the end of A / start of B searched in the PDF
         "max_distance": 250,     # B must start within this many characters after A in the PDF text
         # continuation in UPPERCASE ("- Destemido: Imune a Medo e" + "- Intimidar."):
         # A is "Name: text" ending open, B is short, has no ":" and ends in "."
-        # (§5.21). Off until measured/approved.
+        #. Off until measured/approved.
         "uppercase_continuation": False,
         "uppercase_max_length": 40,
     }
@@ -72,17 +72,17 @@ class JoinSplitListItems(Step):
             out.append(line)
         rep = ctx.report
         if joined:
-            rep.review(f"{len(joined)} itens de lista partidos foram unidos ao item anterior:")
+            rep.review(f"{len(joined)} split list items were joined to the previous item:")
             for item in joined:
                 rep.add(item)
         if upper:
-            rep.review(f"{len(upper)} das uniões acima têm a continuação em MAIÚSCULA "
-                       "(item 'Nome: texto' + item curto terminado em ponto):")
+            rep.review(f"{len(upper)} of the joins above have an UPPERCASE continuation "
+                       "(item 'Name: text' + short item ending in a full stop):")
             for item in upper:
                 rep.add(item)
         if refused:
-            rep.review(f"{len(refused)} possíveis itens de lista partidos NÃO foram unidos "
-                       "(no PDF as partes não estão em sequência):")
+            rep.review(f"{len(refused)} possible split list items were NOT joined "
+                       "(the parts are not in sequence in the PDF):")
             for item in refused:
                 rep.add(item)
         doc.text = "\n".join(out)

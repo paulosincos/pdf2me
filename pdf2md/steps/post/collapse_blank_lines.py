@@ -12,7 +12,7 @@ class CollapseBlankLines(Step):
     name = "collapse_blank_lines"
     phase = "post"
     view = "text"
-    description = "Deixa no máximo uma linha em branco entre blocos."
+    description = "Leaves at most one blank line between blocks."
 
     def run(self, ctx, doc):
         doc.text = re.sub(r"\n{3,}", "\n\n", doc.text)

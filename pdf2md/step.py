@@ -46,15 +46,15 @@ class Step:
     def __init__(self, **overrides):
         unknown = set(overrides) - set(self.params)
         if unknown:
-            raise ValueError(f"passo '{self.name}': parâmetro(s) desconhecido(s): {sorted(unknown)}")
+            raise ValueError(f"step '{self.name}': unknown parameter(s): {sorted(unknown)}")
         values = dict(self.params)
         for key, value in overrides.items():
             default = values[key]
             if isinstance(default, bool) != isinstance(value, bool) or (
                     isinstance(default, (int, float)) and not isinstance(value, (int, float))) or (
                     isinstance(default, list) != isinstance(value, list)):
-                raise ValueError(f"passo '{self.name}': '{key}' deve ser do tipo "
-                                 f"{type(default).__name__}, recebeu {value!r}")
+                raise ValueError(f"step '{self.name}': '{key}' must be of type "
+                                 f"{type(default).__name__}, got {value!r}")
             values[key] = float(value) if isinstance(default, float) else value
         self.p = SimpleNamespace(**values)
 
@@ -64,13 +64,13 @@ class Step:
 
 def register(cls: type[Step]) -> type[Step]:
     if cls.phase not in PHASES:
-        raise ValueError(f"{cls.__name__}: fase inválida {cls.phase!r}")
+        raise ValueError(f"{cls.__name__}: invalid phase {cls.phase!r}")
     if cls.view not in ("text", "pages"):
-        raise ValueError(f"{cls.__name__}: view inválida {cls.view!r}")
+        raise ValueError(f"{cls.__name__}: invalid view {cls.view!r}")
     if cls.phase == "process" and not cls.engines:
-        raise ValueError(f"{cls.__name__}: passo 'process' precisa declarar engines")
+        raise ValueError(f"{cls.__name__}: a 'process' step must declare engines")
     if cls.name in REGISTRY:
-        raise ValueError(f"passo duplicado: {cls.name}")
+        raise ValueError(f"duplicate step: {cls.name}")
     for attr in ("requires", "uses", "provides", "after", "engines"):
         setattr(cls, attr, frozenset(getattr(cls, attr)))
     REGISTRY[cls.name] = cls

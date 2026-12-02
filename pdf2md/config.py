@@ -39,7 +39,7 @@ def _resolve(ref: str, base_dir: Path) -> Path:
     for candidate in (base_dir / ref, CONFIGS_DIR / ref, CONFIGS_DIR / f"{ref}.json"):
         if candidate.is_file():
             return candidate
-    raise ConfigError(f"config não encontrada: {ref}")
+    raise ConfigError(f"config not found: {ref}")
 
 
 def load(ref: str | Path = "default", _seen: tuple = ()) -> dict:
@@ -50,7 +50,7 @@ def load(ref: str | Path = "default", _seen: tuple = ()) -> dict:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
-        raise ConfigError(f"{path.name}: JSON inválido ({e})") from None
+        raise ConfigError(f"{path.name}: invalid JSON ({e})") from None
     if "extends" not in raw:
         cfg = {"engine": raw.get("engine", {}), "steps": raw.get("steps", []),
                "services": raw.get("services", {})}
@@ -91,7 +91,7 @@ def merge(base: dict, over: dict) -> dict:
         by_name = {s["name"]: s for s in cfg["steps"]}
         for name, change in steps.items():
             if name not in by_name:
-                raise ConfigError(f"passo '{name}' não existe na config base")
+                raise ConfigError(f"step '{name}' does not exist in the base config")
             if "enabled" in change:
                 by_name[name]["enabled"] = change["enabled"]
             by_name[name].setdefault("params", {}).update(change.get("params", {}))
@@ -99,15 +99,15 @@ def merge(base: dict, over: dict) -> dict:
 
 
 def report_level(cfg: dict) -> str:
-    """Report verbosity: "review" (default, only [REVISAR] items) or "all"."""
+    """Report verbosity: "review" (default, only [REVIEW] items) or "all"."""
     from .report import LEVELS
     rep = cfg.get("report") or {}
     unknown = set(rep) - {"level"}
     if unknown:
-        raise ConfigError(f"report: chave(s) desconhecida(s): {sorted(unknown)}")
+        raise ConfigError(f"report: unknown key(s): {sorted(unknown)}")
     level = rep.get("level", "review")
     if level not in LEVELS:
-        raise ConfigError(f"report.level deve ser {' ou '.join(LEVELS)}, recebeu {level!r}")
+        raise ConfigError(f"report.level must be {' or '.join(LEVELS)}, got {level!r}")
     return level
 
 
@@ -120,7 +120,7 @@ def apply_overrides(cfg: dict, *, sets=(), enable=(), disable=(), engine=None,
         key, sep, value = item.partition("=")
         section, dot, name = key.partition(".")
         if not sep or not dot:
-            raise ConfigError(f"--service espera secao.chave=valor, recebeu {item!r}")
+            raise ConfigError(f"--service expects section.key=value, got {item!r}")
         try:
             parsed = json.loads(value)
         except json.JSONDecodeError:
@@ -130,7 +130,7 @@ def apply_overrides(cfg: dict, *, sets=(), enable=(), disable=(), engine=None,
 
     def step(name):
         if name not in by_name:
-            raise ConfigError(f"passo desconhecido: {name}")
+            raise ConfigError(f"unknown step: {name}")
         return by_name[name]
 
     for name in enable:
@@ -141,7 +141,7 @@ def apply_overrides(cfg: dict, *, sets=(), enable=(), disable=(), engine=None,
         key, sep, value = item.partition("=")
         name, dot, param = key.partition(".")
         if not sep or not dot:
-            raise ConfigError(f"--set espera passo.parametro=valor, recebeu {item!r}")
+            raise ConfigError(f"--set expects step.param=value, got {item!r}")
         try:
             parsed = json.loads(value)
         except json.JSONDecodeError:

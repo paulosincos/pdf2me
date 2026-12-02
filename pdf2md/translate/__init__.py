@@ -1,5 +1,5 @@
 """Translation of a converted Markdown EN -> PT with the official glossary
-(TRANSLATION_PLAN.md, PDF2MD.md §5.27).
+(README.md, "Translation").
 
 - ``blocks``: the Markdown as segments (translatable text + the markup around
   it), reassembled byte for byte;

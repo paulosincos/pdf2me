@@ -1,6 +1,6 @@
 """Fidelity guards, with short made-up text (no book text: runs on a clean
-clone). PDF2MD.md §5.2 (fake headings and labels), §5.10 (watermark never in
-the report), §5.18 and §5.21 (PDF check before joining)."""
+clone). README.md, "Step rules": fake headings and labels, watermark never in
+the report, PDF check before joining."""
 
 import unittest
 from types import SimpleNamespace
@@ -49,7 +49,7 @@ class TestJoinSplitParagraphs(unittest.TestCase):
     def test_refused_without_pdf_sequence(self):
         out, rep = self.run_step(f"{A}\n\n{B}\n", A + " " + OTHER * 6 + " " + B)
         self.assertNotIn(f"{A} {B}", out)
-        self.assertTrue(any("NÃO foram unidos" in e.message for e in rep.entries))
+        self.assertTrue(any("were NOT joined" in e.message for e in rep.entries))
 
     def test_uppercase_or_closed_not_joined(self):
         for a, b in ((A, "Bandidos " + B), (A + ".", B)):
@@ -180,7 +180,7 @@ class TestPositionCheck(unittest.TestCase):
         page = FakePage(two_columns([self.A_END, "Kwan como um cadáver e mais"], [self.B_START]))
         ok, why = self.check([page])
         self.assertFalse(ok)
-        self.assertIn("pé da coluna", why)
+        self.assertIn("foot of the column", why)
 
     def test_b_not_at_the_top_refused(self):
         page = FakePage(two_columns([self.A_END], ["texto de outro trecho qualquer", self.B_START]))
@@ -201,7 +201,7 @@ class TestPositionCheck(unittest.TestCase):
             def extract_text(self, visitor_text=None, **_kw):
                 page.extract_text(visitor_text)
                 other.extract_text(visitor_text)
-        self.assertEqual(self.check([Mixed([])]), (False, "fonte diferente"))
+        self.assertEqual(self.check([Mixed([])]), (False, "different font"))
 
 
 class TestUppercaseListContinuation(unittest.TestCase):

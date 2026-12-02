@@ -14,8 +14,8 @@ from ...translate.protect import restore
 class AssembleTranslation(Step):
     name = "assemble_translation"
     phase = "output"
-    description = ("Recoloca a marcação e monta o Markdown traduzido; segmento sem tradução fica "
-                   "no original. Opcional: arquivo lado a lado (EN | PT) para revisão.")
+    description = ("Puts the markup back and assembles the translated Markdown; an untranslated segment "
+                   "stays in the original. Optional: side-by-side file (EN | PT) for review.")
     params = {"side_by_side": False}
     requires = frozenset({"segments"})
 
@@ -25,12 +25,12 @@ class AssembleTranslation(Step):
             if s.translation is not None and s.table:
                 s.translation = restore(s.translation, s.table)
         text = join(segments)
-        status = Counter(s.status or "sem tradução" for s in segments if s.translatable)
+        status = Counter(s.status or "untranslated" for s in segments if s.translatable)
         ctx.report.add("segmentos: " + ", ".join(f"{n} {k}" for k, n in sorted(status.items())))
         if self.p.side_by_side and ctx.output_md is not None:
-            path = ctx.output_md.with_name(ctx.output_md.name.replace(".pt.md", "") + ".lado-a-lado.md")
+            path = ctx.output_md.with_name(ctx.output_md.name.replace(".pt.md", "") + ".side-by-side.md")
             path.write_text(side_by_side(segments), encoding="utf-8")
-            print(f"Lado a lado: {path}")
+            print(f"Side by side: {path}")
         return Document(text, doc.offset)
 
 

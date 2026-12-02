@@ -146,16 +146,16 @@ class ContentMatcher:
         f = self.field_agreement(e, t)
         if f is not None:
             s += p["anchor_weight"] * (2 * f - 1)
-            parts.append(f"campos {f:.2f}")
+            parts.append(f"fields {f:.2f}")
         tag = self.tag_agreement(e, t)
         if tag is not None:
             s += p["level_weight"] if tag else -2 * p["level_weight"]
-            parts.append("marca igual" if tag else "marca diferente")
+            parts.append("same tag" if tag else "different tag")
         comp = self.composition(e, t)
         if comp:
             s += p["known_weight"]
-            parts.append(f"composição {comp}")
-        parts.append(f"deriva {d:.3f}")
+            parts.append(f"composition {comp}")
+        parts.append(f"drift {d:.3f}")
         return s, ", ".join(x for x in parts if x)
 
     # -- matching ------------------------------------------------------------

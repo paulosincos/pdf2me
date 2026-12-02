@@ -17,8 +17,8 @@ class Pipeline:
     def __init__(self, cfg: dict):
         eng = cfg.get("engine", {})
         if eng.get("name") not in ENGINES:
-            raise ConfigError(f"motor desconhecido: {eng.get('name')!r} "
-                              f"(disponíveis: {', '.join(sorted(ENGINES))})")
+            raise ConfigError(f"unknown engine: {eng.get('name')!r} "
+                              f"(available: {', '.join(sorted(ENGINES))})")
         try:
             self.engine = ENGINES[eng["name"]](**eng.get("params", {}))
         except ValueError as e:
@@ -28,9 +28,9 @@ class Pipeline:
         for item in cfg.get("steps", []):
             name = item.get("name")
             if name not in REGISTRY:
-                raise ConfigError(f"passo desconhecido: {name!r}")
+                raise ConfigError(f"unknown step: {name!r}")
             if name in seen:
-                raise ConfigError(f"passo repetido na config: {name}")
+                raise ConfigError(f"step repeated in the config: {name}")
             seen.add(name)
             cls = REGISTRY[name]
             try:
@@ -40,7 +40,7 @@ class Pipeline:
             if not item.get("enabled", True):
                 self.skipped.append((name, "desabilitado"))
             elif cls.engines and self.engine.name not in cls.engines:
-                self.skipped.append((name, f"não se aplica ao motor '{self.engine.name}'"))
+                self.skipped.append((name, f"does not apply to engine '{self.engine.name}'"))
             else:
                 self.steps.append(step)
         self.validate()
@@ -53,16 +53,16 @@ class Pipeline:
         for step in self.steps:
             phase = PHASES.index(step.phase)
             if phase < last_phase:
-                raise ConfigError(f"passo '{step.name}' (fase {step.phase}) está depois de um "
-                                  f"passo da fase {PHASES[last_phase]}")
+                raise ConfigError(f"step '{step.name}' (phase {step.phase}) comes after a "
+                                  f"step of phase {PHASES[last_phase]}")
             last_phase = phase
             missing = step.requires - provided
             if missing:
-                raise ConfigError(f"passo '{step.name}' precisa de {sorted(missing)}, que nenhum "
-                                  f"passo habilitado antes dele fornece")
+                raise ConfigError(f"step '{step.name}' needs {sorted(missing)}, which no "
+                                  f"enabled step before it provides")
             pending = (step.after & enabled) - done
             if pending:
-                raise ConfigError(f"passo '{step.name}' deve vir depois de {sorted(pending)}")
+                raise ConfigError(f"step '{step.name}' must come after {sorted(pending)}")
             provided |= step.provides
             done.add(step.name)
 
@@ -91,6 +91,6 @@ class Pipeline:
         for step in by_phase["post"] + by_phase["output"]:
             doc = run_step(step, doc)
             if doc is None:
-                raise RuntimeError(f"passo '{step.name}' não devolveu o documento")
+                raise RuntimeError(f"step '{step.name}' did not return the document")
         ctx.data["timings"] = timings
         return doc

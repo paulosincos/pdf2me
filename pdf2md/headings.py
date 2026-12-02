@@ -1,6 +1,6 @@
 """Classifiers for lines the engine exported as headings but are not titles.
 
-Port of v2 ``eh_rotulo`` / ``eh_falso_titulo`` (PDF2MD.md §5.2).
+README.md, "Step rules".
 """
 
 from __future__ import annotations

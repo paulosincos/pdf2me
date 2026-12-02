@@ -1,6 +1,6 @@
 """table_section_rows - a table row with the same text in every cell (merged
 cell in the PDF: "Corpo a Corpo - Leves" repeated in each column) becomes a
-bold subtitle in the first cell. Port of v2 ``linhas_de_secao_em_tabelas``."""
+bold subtitle in the first cell."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class TableSectionRows(Step):
     name = "table_section_rows"
     phase = "post"
     view = "text"
-    description = "Linha de tabela com a mesma célula repetida vira subtítulo em negrito."
+    description = "A table row with the same cell repeated becomes a bold subheading."
 
     def run(self, ctx, doc):
         out, n = [], 0
@@ -26,7 +26,7 @@ class TableSectionRows(Step):
                     n += 1
             out.append(line)
         if n:
-            ctx.report.add(f"{n} linhas de seção em tabelas (célula mesclada repetida) viraram "
-                           "subtítulo em negrito")
+            ctx.report.add(f"{n} section rows in tables (repeated merged cell) became "
+                           "bold subheadings")
         doc.text = "\n".join(out)
         return doc

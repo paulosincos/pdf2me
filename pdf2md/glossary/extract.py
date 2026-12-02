@@ -46,7 +46,7 @@ def load_pairs(path: Path) -> list[dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
     pairs = data.get("pairs") if isinstance(data, dict) else None
     if not pairs:
-        raise table.GlossaryError(f"{path.name}: esperado {{\"pairs\": [...]}}")
+        raise table.GlossaryError(f"{path.name}: expected {{\"pairs\": [...]}}")
     base = path.parent
     out = []
     for k, item in enumerate(pairs, 1):
@@ -54,15 +54,15 @@ def load_pairs(path: Path) -> list[dict]:
             label = item["label"]
             sides = {lang: dict(item[lang]) for lang in ("en", "pt")}
         except (KeyError, TypeError):
-            raise table.GlossaryError(f"{path.name}: par {k} precisa de label, en e pt") from None
+            raise table.GlossaryError(f"{path.name}: pair {k} needs label, en and pt") from None
         for lang, side in sides.items():
             for key in ("md", "pdf"):
                 if key not in side:
-                    raise table.GlossaryError(f"{path.name}: par {label!r}, {lang}: falta '{key}'")
+                    raise table.GlossaryError(f"{path.name}: pair {label!r}, {lang}: missing '{key}'")
                 p = Path(side[key])
                 side[key] = p if p.is_absolute() else (base / p)
                 if not side[key].is_file():
-                    raise FileNotFoundError(f"par {label!r}, {lang}: arquivo não encontrado: {side[key]}")
+                    raise FileNotFoundError(f"pair {label!r}, {lang}: file not found: {side[key]}")
             side.setdefault("offset", "auto")
         out.append({"label": label, **sides})
     return out
@@ -75,8 +75,8 @@ def _offset(pdf: Path, value) -> int:
     from ..pdf.offset import estimate_offset
     est = estimate_offset(PdfReader(str(pdf)))
     if not est:
-        raise table.GlossaryError(f"offset automático não encontrou números de página em {pdf.name}; "
-                         "informe 'offset' no arquivo de pares")
+        raise table.GlossaryError(f"automatic offset found no page numbers in {pdf.name}; "
+                         "give 'offset' in the pairs file")
     return est["offset"]
 
 
@@ -121,23 +121,23 @@ def clean_title(title: str, prefix_pattern: str = "", suffix_pattern: str = "",
 def term_problem(title: str, lang: str, p: dict) -> str | None:
     """Why a heading is not a glossary term (None = it is)."""
     if not title:
-        return "vazio"
+        return "empty"
     words = title.split()
     if len(words) > p["max_term_words"]:
-        return "longo demais"
+        return "too long"
     if RE_SENTENCE.search(title):
-        return "parece frase"
+        return "looks like a sentence"
     if RE_EXAMPLE.match(title):
-        return "exemplo"
+        return "example"
     if not any(c.isalpha() for c in title):
-        return "sem letras"
+        return "no letters"
     if sum(1 for w in words if len(w) == 1 and w.isalpha() and w.lower() not in ("a", "e", "o", "i"))\
             >= 2:
-        return "letras soltas (ícone lido como texto?)"
+        return "loose letters (icon read as text?)"
     if lang == "pt" and title[0].islower():
-        return "começa em minúscula (título incompleto?)"
+        return "starts in lowercase (incomplete heading?)"
     if len(words) > 1 and words[-1].lower() in SMALL_WORDS.get(lang, ()):
-        return "termina em preposição/artigo (título cortado?)"
+        return "ends in a preposition/article (cut heading?)"
     return None
 
 
@@ -196,7 +196,7 @@ def terms_from_pair(pair: Pair, label: str, en_book: Book, pt_book: Book, p: dic
     for title, lang in ((en_title, "en"), (pt_title, "pt")):
         why = term_problem(title, lang, p)
         if why:
-            report.add(f"{label}: par '{en_title}' = '{pt_title}' não entra no glossário ({why})")
+            report.add(f"{label}: pair '{en_title}' = '{pt_title}' not added to the glossary ({why})")
             return []
     base_en, tag_en = split_tag(en_title)
     base_pt, tag_pt = split_tag(pt_title)
@@ -205,11 +205,11 @@ def terms_from_pair(pair: Pair, label: str, en_book: Book, pt_book: Book, p: dic
     en_title, pt_title = strip_articles(en_title, pt_title, p)
     cls = section_class(pair.en, en_book.sections, p["classes"])
     src = f"{label}: EN p.{pair.en.page} / PT p.{pair.pt.page}"
-    note = {"content": "", "elimination": "par por eliminação", "sequence": "par pela ordem"}[pair.how]
+    note = {"content": "", "elimination": "pair by elimination", "sequence": "pair by order"}[pair.how]
     if status == "official" and not same_number(en_title, pt_title):
         # "Android" = "Androides": the PT heading names the section in the plural;
         # the term would come out wrong in the singular
-        status, note = "proposed", "singular/plural diferentes nos títulos"
+        status, note = "proposed", "singular/plural differ in the headings"
     out = [table.Term(en=en_title, pt=pt_title, cls=cls, status=status,
                       confidence=round(confidence(pair.score, p), 2), source=src, note=note)]
     # "Growth/Shrink" = "Crescimento/Encolhimento": each part, same order
@@ -220,7 +220,7 @@ def terms_from_pair(pair: Pair, label: str, en_book: Book, pt_book: Book, p: dic
             if a and b:
                 out.append(table.Term(en=a, pt=b[0].upper() + b[1:], cls=cls, status="proposed",
                                       confidence=out[0].confidence, source=src,
-                                      note=f"parte de '{en_title}'"))
+                                      note=f"part of '{en_title}'"))
     return out
 
 
@@ -237,8 +237,8 @@ def terms_from_tags(matcher: ContentMatcher, label: str, p: dict) -> list[table.
         out.append(table.Term(en=matcher.spelling.get(en, en), pt=matcher.spelling.get(pt, pt),
                               cls="tag", status="proposed",
                               confidence=round(n / total, 2),
-                              source=f"{label}: {n} de {total} itens com marca",
-                              note="marca entre parênteses aprendida"))
+                              source=f"{label}: {n} of {total} items with the tag",
+                              note="learned parenthesised tag"))
     return out
 
 
@@ -255,16 +255,16 @@ def extract(pairs_file: Path, out_tsv: Path, p: dict) -> tuple[list[table.Term],
     report.current_step = "glossary"
     existing = table.load(out_tsv)
     for group in table.duplicates(existing):
-        report.review("glossário: linhas repetidas para '" + group[0].en + "' (linhas "
+        report.review("glossary: repeated rows for '" + group[0].en + "' (rows "
                       + ", ".join(str(t.line) for t in group) + ")")
     known = known_from(existing)
     found: list[table.Term] = []
     for item in load_pairs(pairs_file):
         label = item["label"]
-        print(f"[{label}] lendo os livros...", flush=True)
+        print(f"[{label}] reading the books...", flush=True)
         en = load_book(label, "en", item["en"], p)
         pt = load_book(label, "pt", item["pt"], p)
-        print(f"[{label}] {len(en.sections)} seções EN, {len(pt.sections)} PT; alinhando...", flush=True)
+        print(f"[{label}] {len(en.sections)} EN sections, {len(pt.sections)} PT; aligning...", flush=True)
         scorer = Scorer(en.sections, pt.sections, p, known)
         matcher = ContentMatcher(en.sections, pt.sections, scorer, p)
         pairs = align_books(en.sections, pt.sections, scorer, matcher)
@@ -277,22 +277,22 @@ def extract(pairs_file: Path, out_tsv: Path, p: dict) -> tuple[list[table.Term],
         votes, spelling, decided, labels = stats.vote(pairs, p)
         terms.extend(stats.terms_from_votes(votes, spelling, decided, labels, label, p))
         for pair in matcher.dropped:
-            report.review(f"{label}: par desfeito na verificação final: '{pair.en.name}' (EN p."
+            report.review(f"{label}: pair undone by the final check: '{pair.en.name}' (EN p."
                           f"{pair.en.page}) = '{pair.pt.name}' (PT p.{pair.pt.page}); {pair.detail}")
         st = Counter(t.status for t in terms)
         only_en = sum(1 for x in pairs if x.pt is None)
         only_pt = sum(1 for x in pairs if x.en is None)
-        report.add(f"{label}: {len(en.sections)} seções EN, {len(pt.sections)} PT; pares por conteúdo "
-                   f"{by_how['content']}, por eliminação {by_how['elimination']}, pela ordem "
-                   f"{by_how['sequence']}; sem par: {only_en} EN, {only_pt} PT; termos: "
+        report.add(f"{label}: {len(en.sections)} EN sections, {len(pt.sections)} PT; pairs by content "
+                   f"{by_how['content']}, by elimination {by_how['elimination']}, by order "
+                   f"{by_how['sequence']}; unpaired: {only_en} EN, {only_pt} PT; terms: "
                    f"{st['official']} official, {st['proposed']} proposed")
-        print(f"[{label}] {by_how['content']} pares por conteúdo; {st['official']} termos official, "
+        print(f"[{label}] {by_how['content']} pairs by content; {st['official']} official terms, "
               f"{st['proposed']} proposed", flush=True)
         found.extend(terms)
     merged = table.merge(existing, found, report)
     for t in merged:
         if t.status == "divergent":
-            report.review(f"glossário: '{t.en}' tem traduções diferentes: {t.pt} ({t.source})")
+            report.review(f"glossary: '{t.en}' has different translations: {t.pt} ({t.source})")
     return merged, report
 
 
@@ -301,9 +301,9 @@ def run(pairs_file: Path, out_tsv: Path, p: dict) -> int:
     table.save(out_tsv, merged)
     txt, _ = report.write(out_tsv.with_suffix(""), "all")
     st = Counter(t.status for t in merged)
-    print(f"Glossário salvo em: {out_tsv} ({len(merged)} termos: "
+    print(f"Glossary saved to: {out_tsv} ({len(merged)} terms: "
           + ", ".join(f"{n} {s}" for s, n in sorted(st.items())) + ")")
-    print(f"Relatório: {txt} ({report.review_count} para revisar)")
+    print(f"Report: {txt} ({report.review_count} to review)")
     return 0
 
 

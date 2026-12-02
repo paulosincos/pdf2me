@@ -1,6 +1,6 @@
 """mark_boxes - marks the Docling text items that belong to a floating box
 (sidebar) with ⟦Qn⟧; ``box_callouts`` turns them into callouts at the end.
-The text is NOT moved. PDF2MD.md §5.6. Port of v2 ``marcar_quadros``.
+The text is NOT moved. README.md, "Step rules".
 
 Conservative rule: a group of items is a box when
 (a) every item is INSIDE one background image (the largest one containing it;
@@ -27,7 +27,7 @@ class MarkBoxes(Step):
     name = "mark_boxes"
     phase = "process"
     engines = {"docling"}
-    description = "Marca o texto de quadros flutuantes (viram callouts no fim)."
+    description = "Marks the text of floating boxes (they become callouts at the end)."
     params = {"min_chars": 150, "max_title_chars": 80, "min_title_font_chars": 3,
               "containment_margin": 4}
     uses = {"bookmarks"}
@@ -36,7 +36,7 @@ class MarkBoxes(Step):
     def run(self, ctx, doc):
         n = self.mark(ctx)
         if n:
-            print(f"Quadros flutuantes detectados: {n} (marcados como callout; veja o relatório)")
+            print(f"Floating boxes detected: {n} (marked as callouts; see the report)")
 
     def mark(self, ctx) -> int:
         st, p = ctx.intermediate, self.p
@@ -104,9 +104,9 @@ class MarkBoxes(Step):
             for item, _, _ in items:
                 item.text = item.text + BOX_MARK.format(count)   # at the end: keeps headings/tables intact
             if by_bookmark:
-                reason = "marcador [..] do PDF"
+                reason = "PDF [..] bookmark"
             else:
-                reason = "fundo + título em fonte própria" if title_font else "fundo + título do Docling"
-            ctx.report.review(f"Pág. PDF {pg}: quadro detectado ({reason}): "
+                reason = "background + title in its own font" if title_font else "background + Docling title"
+            ctx.report.review(f"PDF p. {pg}: box detected ({reason}): "
                               f"'{RE_BOX_MARK.sub('', texts)[:70]}…'")
         return count

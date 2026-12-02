@@ -1,4 +1,4 @@
-"""Official-term glossary EN -> PT (TRANSLATION_PLAN.md, PDF2MD.md §5.26).
+"""Official-term glossary EN -> PT (README.md, "Glossary").
 
 - ``table``: the TSV file (read, write, merge with manual rows);
 - ``sources``: sections (heading + body) of a converted Markdown;

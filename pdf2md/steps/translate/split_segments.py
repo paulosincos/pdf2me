@@ -11,8 +11,8 @@ from ...translate.protect import protect
 class SplitSegments(Step):
     name = "split_segments"
     phase = "post"
-    description = ("Divide o Markdown em segmentos traduzíveis (títulos, parágrafos, itens, células, "
-                   "quadros) e protege a marcação em linha.")
+    description = ("Splits the Markdown into translatable segments (headings, paragraphs, items, cells, "
+                   "boxes) and protects inline markup.")
     params = {"pages": ""}    # "A-B": only the printed pages A to B (the rest is left out)
     provides = frozenset({"segments"})
 
@@ -22,7 +22,7 @@ class SplitSegments(Step):
         if first is not None:
             inside = [s for s in segments if s.page is not None and first <= s.page <= last]
             if not inside:
-                raise ValueError(f"split_segments: nenhuma página entre {first} e {last}")
+                raise ValueError(f"split_segments: no page between {first} and {last}")
             k0 = segments.index(inside[0])
             k1 = segments.index(inside[-1])
             # from the marker of the first page to the end of the last one
@@ -34,7 +34,7 @@ class SplitSegments(Step):
                 s.protected, s.table = protect(s.text)
         ctx.data["segments"] = segments
         n = sum(1 for s in segments if s.translatable)
-        ctx.report.add(f"{n} segmentos traduzíveis, {sum(len(s.text.split()) for s in segments if s.translatable)} palavras")
+        ctx.report.add(f"{n} translatable segments, {sum(len(s.text.split()) for s in segments if s.translatable)} words")
         return doc
 
 

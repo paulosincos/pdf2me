@@ -12,20 +12,20 @@ from __future__ import annotations
 import json
 import re
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 SYSTEM = (
-    "Você é tradutor profissional de livros de RPG, do inglês para o português do Brasil. "
-    "Traduz com fidelidade total: não resume, não omite, não acrescenta nem explica nada."
+    "You are a professional translator of tabletop RPG books, from English into Brazilian Portuguese. "
+    "You translate with complete fidelity: you never summarise, omit, add or explain anything."
 )
 
-RULES = """Regras:
-- Português do Brasil; trate o leitor por "você".
-- Use EXATAMENTE as traduções do glossário para os termos de jogo, com a mesma capitalização do original (termo com maiúscula continua com maiúscula); flexione só gênero e número quando a frase exigir.
-- Termos marcados "não traduzir" ficam como estão.
-- Números, dados (d6, 2d8+1) e modificadores (+2, −1) ficam idênticos.
-- Mantenha exatamente as marcas <b>, </b>, <i>, </i>, <aN>, </aN> e <xN/>, no lugar correspondente.
-- Responda SOMENTE com uma lista JSON de strings, com o mesmo número de itens e na mesma ordem da entrada. Nada antes ou depois."""
+RULES = """Rules:
+- Write in Brazilian Portuguese; address the reader as "você".
+- Use EXACTLY the glossary translations for game terms, with the same capitalisation as the original (a capitalised term stays capitalised); inflect only gender and number when the sentence requires it.
+- Terms marked "do not translate" stay as they are.
+- Numbers, dice (d6, 2d8+1) and modifiers (+2, −1) stay identical.
+- Keep the tags <b>, </b>, <i>, </i>, <aN>, </aN> and <xN/> exactly, in the corresponding place.
+- Answer ONLY with a JSON list of strings, with the same number of items and in the same order as the input. Nothing before or after."""
 
 
 def build_prompt(items: list[str], section: str, previous: str, glossary: list[tuple[str, str, str]],
@@ -33,20 +33,20 @@ def build_prompt(items: list[str], section: str, previous: str, glossary: list[t
     """``glossary``: (en, pt, status) of the terms found in the batch."""
     parts = []
     if section:
-        parts.append(f"Seção do livro: {section}")
+        parts.append(f"Book section: {section}")
     if previous:
-        parts.append("Trecho anterior, já traduzido (só para contexto; NÃO traduza de novo):\n"
+        parts.append("Previous passage, already translated (context only; do NOT translate it again):\n"
                      + previous)
     if glossary:
         lines = []
         for en, pt, status in glossary:
-            lines.append(f"- {en} → não traduzir" if status == "keep" else f"- {en} → {pt}")
-        parts.append("Glossário oficial:\n" + "\n".join(lines))
+            lines.append(f"- {en} → do not translate" if status == "keep" else f"- {en} → {pt}")
+        parts.append("Official glossary:\n" + "\n".join(lines))
     parts.append(RULES)
     if problems:
-        parts.append("Atenção, a tentativa anterior teve estes problemas; corrija:\n"
+        parts.append("Attention: the previous attempt had these problems; fix them:\n"
                      + "\n".join(f"- {p}" for p in problems))
-    parts.append(f"Traduza os {len(items)} itens desta lista JSON:\n"
+    parts.append(f"Translate the {len(items)} items of this JSON list:\n"
                  + json.dumps(items, ensure_ascii=False, indent=0))
     return "\n\n".join(parts)
 

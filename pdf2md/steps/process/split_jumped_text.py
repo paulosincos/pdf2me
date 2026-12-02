@@ -1,7 +1,7 @@
 """split_jumped_text - a Docling text item that glues two blocks of different
 columns ("- Broktar Hellpipes, anão bardo O povo mais numeroso em Arton…",
 Tormenta 20 PDF 25: the signature at the foot of the left column + the
-paragraph at the top of the right column). PDF2MD.md §5.23.
+paragraph at the top of the right column). README.md, "Step rules".
 
 Rule (conservative; the text is never changed, only a paragraph break added):
 - the PDF text inside the item box (pypdf, start of each piece) is exactly the
@@ -59,7 +59,7 @@ class SplitJumpedText(Step):
     name = "split_jumped_text"
     phase = "process"
     engines = {"docling"}
-    description = "Separa o item de texto que juntou blocos de colunas diferentes."
+    description = "Splits a text item that merged blocks of different columns."
     params = {"min_rest": 40, "min_rise": 6, "box_margin": 3, "probe": 20,
               "font_sample": 100}   # compact chars of the rest used to find its main font
 
@@ -120,5 +120,5 @@ class SplitJumpedText(Step):
             from docling_core.types.doc import DocItemLabel
             st.doc.insert_text(sibling=item, label=DocItemLabel.TEXT, text=rest, orig=rest,
                                prov=item.prov[0], after=True)
-            rep.review(f"Pág. PDF {item.prov[0].page_no}: texto de outra coluna separado do bloco anterior: "
+            rep.review(f"PDF p. {item.prov[0].page_no}: text of another column split from the previous block: "
                        f"'…{first[-40:]}' ⟂ '{rest[:40]}…'")

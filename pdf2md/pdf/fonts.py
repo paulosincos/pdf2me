@@ -1,5 +1,4 @@
-"""Font size of headings, read from the PDF. Port of v2 class ``Fontes``
-(PDF2MD.md §5.3).
+"""Font size of headings, read from the PDF. (README.md, "Step rules")
 
 Two ways to turn a size into a heading level:
 

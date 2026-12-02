@@ -11,7 +11,7 @@ is scored by signals that do not depend on translating the heading:
 - headings already in the glossary (manual rows or pairs found earlier);
 - cognates ("Combat" x "Combate").
 
-Every weight and limit is a parameter (``services.glossary``, PDF2MD.md §5.26).
+Every weight and limit is a parameter (``services.glossary``, README.md, "Glossary and translation").
 """
 
 from __future__ import annotations
@@ -98,24 +98,24 @@ class Scorer:
                 s -= p["level_weight"]
             d = self.drift(e, t)
             s -= d * p["drift_weight"]
-            parts.append(f"deriva {d:.3f}")
+            parts.append(f"drift {d:.3f}")
         agree = self.anchor_agreement(e, t)
         if agree is not None:
             s += p["anchor_weight"] * (2 * agree - 1)
-            parts.append(f"âncoras {agree:.2f}")
+            parts.append(f"anchors {agree:.2f}")
         length = self.length_ok(e, t)
         if length is not None:
             s += p["length_weight"] if length else -p["length_weight"]
             if not length:
-                parts.append("tamanho destoa")
+                parts.append("length differs")
         known = self.known_title(e, t)
         if known is not None:
             s += p["known_weight"] if known else -p["known_weight"]
-            parts.append("título conhecido" if known else "título conhecido com outra tradução")
+            parts.append("known heading" if known else "known heading with another translation")
         cog = cognate(e.name, t.name)
         if cog >= p["cognate_min"]:
             s += p["cognate_weight"]
-            parts.append(f"cognato {cog:.2f}")
+            parts.append(f"cognate {cog:.2f}")
         return s, ", ".join(parts)
 
 

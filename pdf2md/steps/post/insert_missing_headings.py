@@ -6,7 +6,7 @@ titles). For each unused bookmark of a converted page:
     next paragraph; insert the heading before that paragraph.
 
 Never inside a floating box. Index/navigation entries ("1", "A") are skipped.
-Port of v2 ``inserir_titulos_ausentes`` (PDF2MD.md §5.1).
+README.md, "Step rules".
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class InsertMissingHeadings(Step):
     name = "insert_missing_headings"
     phase = "post"
     view = "pages"
-    description = "Insere títulos dos marcadores do PDF que o motor perdeu."
+    description = "Inserts PDF bookmark headings the engine lost."
     params = {"min_title_length": 3, "min_following_length": 12, "following_prefix": 25}
     uses = {"bookmarks"}
     after = {"fix_heading_levels"}
@@ -51,7 +51,7 @@ class InsertMissingHeadings(Step):
             if lines is None and (not index or pg < min(index) or pg > max(index)):
                 continue   # outside the converted pages (--pages), or Markdown without page markers
             if lines is None:
-                rep.review(f"Título ausente sem página no Markdown: '{b.title}' (PDF {pg})")
+                rep.review(f"Missing heading without a page in the Markdown: '{b.title}' (PDF {pg})")
                 continue
             target = compact(b.title)
             heading = "#" * b.level + " " + b.title
@@ -67,7 +67,7 @@ class InsertMissingHeadings(Step):
             if pos is not None:
                 lines[pos] = heading
                 b.used = True
-                rep.add(f"Pág. PDF {pg}: linha comum promovida a título  '{heading}'")
+                rep.add(f"PDF p. {pg}: plain line promoted to heading  '{heading}'")
                 continue
 
             # (b) find it through the PDF text: title + start of the next paragraph
@@ -85,14 +85,14 @@ class InsertMissingHeadings(Step):
                 if pos is not None:
                     break
             if pos is not None and lines[pos].startswith(">"):
-                rep.review(f"Título '{b.title}' (PDF {pg}) fica dentro de um quadro; não inserido")
+                rep.review(f"Heading '{b.title}' (PDF {pg}) falls inside a box; not inserted")
                 b.used = True
                 continue
             if pos is not None:
                 lines.insert(pos, "")
                 lines.insert(pos, heading)
                 b.used = True
-                rep.add(f"Pág. PDF {pg}: título inserido  '{heading}'")
+                rep.add(f"PDF p. {pg}: heading inserted  '{heading}'")
                 continue
-            rep.review(f"Título dos marcadores não localizado: '{b.title}' (PDF {pg}, nível {b.level})")
+            rep.review(f"Bookmark heading not found: '{b.title}' (PDF {pg}, level {b.level})")
         return doc

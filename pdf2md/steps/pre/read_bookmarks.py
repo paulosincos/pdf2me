@@ -1,7 +1,7 @@
 """read_bookmarks - PDF bookmarks, the most reliable source of heading levels.
 
 Provides ``bookmarks`` (list of pdf.bookmarks.Bookmark). Disable it to infer
-levels only from font sizes (old ``--sem-marcadores``).
+levels only from font sizes.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from ...step import Step, register
 class ReadBookmarks(Step):
     name = "read_bookmarks"
     phase = "pre"
-    description = "Lê os marcadores (bookmarks) do PDF: título, nível e página."
+    description = "Reads the PDF bookmarks: title, level and page."
     params = {"min_per_level": 3}   # base depth = shallowest with this many bookmarks
     provides = {"bookmarks"}
 

@@ -18,13 +18,13 @@ DEFAULTS = {
         "max_tokens": 2500,
     },
     "images": {
-        "mode": "auto",           # auto | ocr | model (old --imagens)
+        "mode": "auto",           # auto | ocr | model
         "min_ocr_letters": 40,    # fewer readable letters = drawing (sign, logo, signature)
         "min_triage_score": 0.8,  # OCR score to count a line in the triage
         "min_ocr_agreement": 0.5, # share of OCR words that must be in the model transcription
         "min_transcription": 30,  # shorter = caption; keeps the image
     },
-    # glossary extractor (command "glossary", PDF2MD.md §5.26)
+    # glossary extractor (command "glossary", README.md, "Glossary and translation")
     "glossary": {
         "body_heading_prefixes": ["Requirements", "Requisitos"],  # "heading" that is body text
         "recase_max_page_distance": 2,  # bookmark used for the case of a heading in capitals
@@ -79,12 +79,12 @@ def resolve(cfg: dict) -> dict:
     out = copy.deepcopy(DEFAULTS)
     for section, values in (cfg.get("services") or {}).items():
         if section not in out:
-            raise ConfigError(f"services.{section} não existe (disponíveis: {', '.join(out)})")
+            raise ConfigError(f"services.{section} does not exist (available: {', '.join(out)})")
         for key, value in values.items():
             if key not in out[section]:
-                raise ConfigError(f"services.{section}.{key} não existe")
+                raise ConfigError(f"services.{section}.{key} does not exist")
             default = out[section][key]
             if isinstance(default, (int, float)) and not isinstance(value, (int, float)):
-                raise ConfigError(f"services.{section}.{key} deve ser número, recebeu {value!r}")
+                raise ConfigError(f"services.{section}.{key} must be a number, got {value!r}")
             out[section][key] = value
     return out

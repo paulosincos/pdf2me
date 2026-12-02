@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REFERENCE = ROOT / "tests" / "reference"   # inputs: Markdown of the ORIGINAL conversion (converter.py)
+REFERENCE = ROOT / "tests" / "reference"   # inputs: Markdown of an earlier Docling conversion
 GOLDEN = ROOT / "tests" / "golden"         # expected outputs (see tests/update_golden.py)
-PDFS = ROOT / "exemplos_pdfs"
+PDFS = ROOT / "sample_pdfs"
 
 BOOKS = [  # reference markdown, PDF, offset
     ("Savage Worlds - Edição Aventura.original.md",
@@ -23,7 +23,7 @@ BOOKS = [  # reference markdown, PDF, offset
 
 # fake Docling cases: (key, PDF, first page, last page)
 FAKE_CASES = [
-    ("livro_de_regras", "Deadlands - Livro de Regras (SWADE) (+).pdf", 9, 12),
+    ("deadlands_core", "Deadlands - Livro de Regras (SWADE) (+).pdf", 9, 12),
     ("savage_worlds", "Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 36, 39),
     ("hell_on_the_high_plains", "Deadlands - Hell on the High Plains.pdf", 9, 12),
 ]
@@ -35,12 +35,12 @@ def reference_books():
     found = [(REFERENCE / md, PDFS / pdf, off) for md, pdf, off in BOOKS
              if (REFERENCE / md).is_file() and (PDFS / pdf).is_file()]
     if not found:
-        raise unittest.SkipTest("livros de referência ou PDFs ausentes (tests/reference/, exemplos_pdfs/)")
+        raise unittest.SkipTest("reference books or PDFs missing (tests/reference/, sample_pdfs/)")
     return found
 
 
 def golden(*parts) -> Path:
     path = GOLDEN.joinpath(*parts)
     if not path.is_file():
-        raise unittest.SkipTest(f"saída de referência ausente: {path.relative_to(ROOT)}")
+        raise unittest.SkipTest(f"golden output missing: {path.relative_to(ROOT)}")
     return path

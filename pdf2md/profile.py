@@ -1,6 +1,6 @@
 """``pdf2md profile BOOK.pdf``: quick survey of a PDF (seconds, pypdf only) to
 choose the conversion parameters: bookmarks, offset, fonts, images, repeated
-text, and a suggested command. Port of v2 ``perfil`` (PDF2MD.md §5.11)."""
+text, and a suggested command. (README.md, "Step rules")."""
 
 from __future__ import annotations
 
@@ -19,34 +19,34 @@ def profile(pdf_path: Path) -> str:
     from pypdf import PdfReader
     reader = PdfReader(str(pdf_path))
     n = len(reader.pages)
-    out = [f"Perfil de: {pdf_path.name}",
-           f"Páginas: {n}   Tamanho: {pdf_path.stat().st_size / 1e6:.1f} MB", ""]
+    out = [f"Profile of: {pdf_path.name}",
+           f"Pages: {n}   Size: {pdf_path.stat().st_size / 1e6:.1f} MB", ""]
 
     bookmarks = read_bookmarks(reader)
     if bookmarks:
         levels = Counter(b.level for b in bookmarks)
-        out.append(f"Marcadores: {len(bookmarks)} (por nível: "
+        out.append(f"Bookmarks: {len(bookmarks)} (per level: "
                    + ", ".join(f"{'#' * k}={v}" for k, v in sorted(levels.items()))
-                   + f"); entre colchetes (quadros): {sum(b.side for b in bookmarks)}")
-        out.append("  Amostra da árvore:")
+                   + f"); in brackets (boxes): {sum(b.side for b in bookmarks)}")
+        out.append("  Tree sample:")
         seen = Counter()
         for b in bookmarks:
             if seen[b.level] < (6 if b.level <= 2 else 3):
                 seen[b.level] += 1
                 out.append(f"    {'  ' * (b.level - 1)}{'#' * b.level} {b.title[:60]}  (PDF {b.pdf_page})")
     else:
-        out.append("Marcadores: nenhum (níveis de título virão do tamanho da fonte)")
+        out.append("Bookmarks: none (heading levels will come from font size)")
     out.append("")
 
     est = estimate_offset(reader)
     if est:
-        stable = "estável" if not est["divergent"] else f"{len(est['divergent'])} página(s) divergente(s)"
-        out.append(f"Offset estimado: {est['offset']} ({est['votes']} de {est['samples']} páginas com "
-                   f"número; {stable})")
+        stable = "stable" if not est["divergent"] else f"{len(est['divergent'])} divergent page(s)"
+        out.append(f"Estimated offset: {est['offset']} ({est['votes']} of {est['samples']} pages with a "
+                   f"number; {stable})")
         for pg, c in est["divergent"][:8]:
-            out.append(f"    PDF {pg}: números indicam offset {c}")
+            out.append(f"    PDF {pg}: numbers point to offset {c}")
     else:
-        out.append("Offset estimado: não encontrado (sem números de página no texto); informe à mão")
+        out.append("Estimated offset: not found (no page numbers in the text); give it by hand")
         est = {"offset": 0}
     out.append("")
 
@@ -75,12 +75,12 @@ def profile(pdf_path: Path) -> str:
                 short[(size, fam)] += 1
     if by_size:
         body = by_size.most_common(1)[0][0]
-        out.append(f"Fonte do corpo: {body} pt, família '{by_family.most_common(1)[0][0]}'")
-        out.append("Famílias (por caracteres): " + ", ".join(f"{f} {k}" for f, k in by_family.most_common(6)))
+        out.append(f"Body font: {body} pt, family '{by_family.most_common(1)[0][0]}'")
+        out.append("Families (by characters): " + ", ".join(f"{f} {k}" for f, k in by_family.most_common(6)))
         cand = sorted(((size, fam, k) for (size, fam), k in short.items() if size > body * 1.15 and k >= 3),
                       reverse=True)[:8]
         if cand:
-            out.append("Tamanhos maiores que o corpo (candidatos a título; trechos curtos na amostra):")
+            out.append("Sizes larger than the body (heading candidates; short spans in the sample):")
             for size, fam, k in cand:
                 out.append(f"    {size} pt  {fam}  ({k}x)")
     out.append("")
@@ -109,32 +109,32 @@ def profile(pdf_path: Path) -> str:
         n_imgs += len(areas)
         if any(a >= 0.9 * pw * ph for a in areas):
             full_bg.append(pg)
-    out.append(f"Imagens (amostra de {len(sample)} páginas): {n_imgs} desenhadas "
-               f"(~{n_imgs / max(1, len(sample)):.1f} por página); fundo de página inteira em "
-               f"{len(full_bg)}; páginas quase sem texto: {len(no_text)}"
+    out.append(f"Images (sample of {len(sample)} pages): {n_imgs} drawn "
+               f"(~{n_imgs / max(1, len(sample)):.1f} per page); full-page background on "
+               f"{len(full_bg)}; almost textless pages: {len(no_text)}"
                + (f" (PDF {', '.join(map(str, no_text[:10]))})" if no_text else ""))
     out.append("")
 
     repeated = DetectRepeatedLines().detect(reader)
     if repeated:
-        out.append("Textos repetidos em muitas páginas (serão removidos na conversão):")
+        out.append("Text repeated on many pages (will be removed by the conversion):")
         for text, _, fraction, kind in repeated[:10]:
-            shown = f"oculto, {len(text)} caracteres" if kind == "watermark" else mask(text)[:60]
-            out.append(f"    {fraction:.0%}  {'marca d’água' if kind == 'watermark' else 'cabeçalho corrido'}: "
+            shown = f"hidden, {len(text)} characters" if kind == "watermark" else mask(text)[:60]
+            out.append(f"    {fraction:.0%}  {'watermark' if kind == 'watermark' else 'running header'}: "
                        f"'{shown}'")
     else:
-        out.append("Textos repetidos em muitas páginas: nenhum")
+        out.append("Text repeated on many pages: none")
     out.append("")
 
-    note = "" if bookmarks else "  (sem marcadores: confira os níveis; ajuste measure_fonts.threshold se preciso)"
-    out.append("Comando sugerido:")
-    out.append(f'    python -m pdf2md convert "{pdf_path.name}" -o PASTA_SAIDA --offset {est["offset"]}{note}')
+    note = "" if bookmarks else "  (no bookmarks: check the levels; adjust measure_fonts.threshold if needed)"
+    out.append("Suggested command:")
+    out.append(f'    python -m pdf2md convert "{pdf_path.name}" -o OUTPUT_DIR --offset {est["offset"]}{note}')
     tests = []
     middle = n // 2
     for start in (max(1, n // 10), max(1, middle - 3)):
         tests.append(f"--pages {start}-{min(n, start + 7)}")
     if bookmarks and any(b.side for b in bookmarks):
         pg = next(b.pdf_page for b in bookmarks if b.side)
-        tests.append(f"--pages {max(1, pg - 1)}-{min(n, pg + 2)}  (tem quadro)")
-    out.append("Trechos para teste rápido: " + "; ".join(tests))
+        tests.append(f"--pages {max(1, pg - 1)}-{min(n, pg + 2)}  (has a box)")
+    out.append("Excerpts for a quick test: " + "; ".join(tests))
     return "\n".join(out)

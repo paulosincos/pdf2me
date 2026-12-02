@@ -1,7 +1,7 @@
 """clean_characters - stray glyphs from icon fonts and index leaders.
 
 Input: Document (text). Output: same text without those glyphs.
-Port of v2 ``limpar_caracteres`` (PDF2MD.md §5.16).
+README.md, "Step rules".
 
 Measured in the 3 Deadlands/SWADE books (2026-11-28):
 
@@ -27,7 +27,7 @@ class CleanCharacters(Step):
     name = "clean_characters"
     phase = "post"
     view = "text"
-    description = "Pontilhados de índice viram espaço; ícones de fontes especiais somem."
+    description = "Index leaders become a space; special-font icons are removed."
     params = {
         "max_review_items": 20,   # lone "�" listed one by one up to this count
         "review_context": 30,     # characters shown around each "�"
@@ -48,14 +48,14 @@ class CleanCharacters(Step):
                             re.sub(r"^(#+|[-*]|>)\s{2,}", r"\1 ", line)).rstrip()
                 for line in md.split("\n"))
             md = re.sub(r"^(#+) +(?=\S)", r"\1 ", md, flags=re.M)
-            ctx.report.add(f"Caracteres estranhos: {n_leaders} pontilhados de índice e "
-                           f"{n_control} ícones/códigos de controle removidos")
+            ctx.report.add(f"Odd characters: {n_leaders} index leaders and "
+                           f"{n_control} icons/control codes removed")
         leftovers = [m.start() for m in re.finditer("�", md)]
         limit, around = self.p.max_review_items, self.p.review_context
         for pos in leftovers[:limit]:
             snippet = md[max(0, pos - around):pos + around].replace("\n", " ")
-            ctx.report.review(f"caractere ilegível (�) no texto: '…{snippet}…'")
+            ctx.report.review(f"illegible character (�) in the text: '…{snippet}…'")
         if len(leftovers) > limit:
-            ctx.report.review(f"… mais {len(leftovers) - limit} caracteres ilegíveis (�)")
+            ctx.report.review(f"… {len(leftovers) - limit} more illegible characters (�)")
         doc.text = md
         return doc

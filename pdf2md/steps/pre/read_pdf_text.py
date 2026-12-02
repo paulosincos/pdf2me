@@ -3,7 +3,7 @@ the Markdown really follow each other in the book before joining them.
 
 Provides ``pdf_text`` and ``pdf_page_texts`` (plain text of each page, for
 ``warn_missing_text``). Disabling it makes the join steps join without that
-check (not recommended: PDF2MD.md §5.18).
+check (not recommended: README.md, "Step rules").
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from ...step import Step, register
 class ReadPdfText(Step):
     name = "read_pdf_text"
     phase = "pre"
-    description = "Lê o texto corrido do PDF (para conferir uniões de parágrafo)."
+    description = "Reads the running PDF text (to check paragraph joins)."
     provides = {"pdf_text", "pdf_page_texts"}
 
     def run(self, ctx, doc):

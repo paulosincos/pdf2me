@@ -1,7 +1,6 @@
 """warn_unrecognized_tables - changes nothing; reports pages with signs of a
 table the engine read as loose text: a column header line outside any table,
-or several loose values on lines of their own. Port of v2
-``avisar_tabelas_nao_reconhecidas`` (PDF2MD.md §5.19).
+or several loose values on lines of their own. (README.md, "Step rules")
 
 Measured: Favores (Livro de Regras p. 62) has "2", "3", "4" loose between
 paragraphs; known false positive: the Compêndio index.
@@ -26,7 +25,7 @@ class WarnUnrecognizedTables(Step):
     name = "warn_unrecognized_tables"
     phase = "post"
     view = "pages"
-    description = "Só avisa: páginas com sinais de tabela lida como texto solto."
+    description = "Warning only: pages with signs of a table read as loose text."
     params = {"min_loose_values": 3, "min_header_words": 2, "max_header_words": 10,
               "column_word_share": 0.4}
     after = {"rebuild_roll_tables"}
@@ -49,10 +48,10 @@ class WarnUnrecognizedTables(Step):
                 hits = sum(w in COLUMN_WORDS for w in words)
                 if p.min_header_words <= len(words) <= p.max_header_words and hits >= 2 \
                         and hits >= p.column_word_share * len(words):
-                    reasons.append(f"cabeçalho de colunas fora de tabela: '{t[:50]}'")
+                    reasons.append(f"column header outside a table: '{t[:50]}'")
             if loose >= p.min_loose_values:
-                reasons.append(f"{loose} valores soltos em linhas próprias")
+                reasons.append(f"{loose} loose values on their own lines")
             if reasons:
-                ctx.report.review(f"Pág. PDF {page.pdf_page}: possível tabela não reconhecida "
+                ctx.report.review(f"PDF p. {page.pdf_page}: possible unrecognised table "
                                   f"({'; '.join(reasons[:3])})")
         return doc

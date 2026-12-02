@@ -1,4 +1,4 @@
-"""fix_heading_levels - the level of every heading (PDF2MD.md §5.1-5.3).
+"""fix_heading_levels - the level of every heading (README.md, "Step rules").
 
 For each heading line, in this order:
 
@@ -18,7 +18,7 @@ by blank lines and a heading is joined to it ("# PARTE 2: PERSONAGENS";
 Numenera PDF 22 and 222). "CHAPTER 1" without ":" (Hell on the High Plains) is
 left alone.
 
-Port of v2 ``corrigir_titulos``.
+
 """
 
 from __future__ import annotations
@@ -38,11 +38,11 @@ class FixHeadingLevels(Step):
     name = "fix_heading_levels"
     phase = "post"
     view = "pages"
-    description = "Ajusta o nível dos títulos (marcadores, fonte, abertura de capítulo) e desfaz falsos títulos."
+    description = "Fixes heading levels (bookmarks, font, chapter opening) and undoes fake headings."
     params = {
         "continuation_max_line": 6,   # continuation header only in the first lines of a page
         "join_part_labels": True,     # "PARTE 2:" + "# PERSONAGENS" -> "# PARTE 2: PERSONAGENS"
-        "part_label_words": ["PARTE", "PART", "CAPÍTULO", "CAPITULO", "CHAPTER", "LIVRO", "BOOK"],
+        "part_label_words": ["PARTE", "PART", "CAPÍTULO", "CAPITULO", "CHAPTER", "LIVRO", "BOOK"],  # book text (PT and EN)
     }
     requires = {"fonts"}
     uses = {"bookmarks"}
@@ -90,7 +90,7 @@ class FixHeadingLevels(Step):
                     last_level = last_bookmark_level = target.level
                     new = "#" * target.level + " " + text
                     if new != line:
-                        rep.add(f"Pág. PDF {pg}: nível ajustado  '{line}' -> '{new}'")
+                        rep.add(f"PDF p. {pg}: level adjusted  '{line}' -> '{new}'")
                     lines[i] = new
                     continue
                 # heading repeated on a following page (continuation header)
@@ -98,7 +98,7 @@ class FixHeadingLevels(Step):
                                  if b.used and normalize(text) == normalize(b.title)
                                  and b.pdf_page < pg), None)
                 if repeated and i < self.p.continuation_max_line:
-                    rep.add(f"Pág. PDF {pg}: título de continuação removido  '{line}'")
+                    rep.add(f"PDF p. {pg}: continuation heading removed  '{line}'")
                     lines[i] = ""
                     continue
                 # chapter opening without bookmark
@@ -111,15 +111,15 @@ class FixHeadingLevels(Step):
                             lines[k] = ""
                     last_level = 1
                     new = "# " + text
-                    rep.review(f"Pág. PDF {pg}: abertura de capítulo  '{line}' -> '{new}'")
+                    rep.review(f"PDF p. {pg}: chapter opening  '{line}' -> '{new}'")
                     lines[i] = new
                     continue
                 if is_label(text):
                     lines[i] = f"**{text}**"
-                    rep.add(f"Pág. PDF {pg}: rótulo em negrito  '{line}'")
+                    rep.add(f"PDF p. {pg}: label in bold  '{line}'")
                 elif is_fake_heading(text):
                     lines[i] = text
-                    rep.add(f"Pág. PDF {pg}: falso título (tabela/preço/perfil) virou texto  '{line}'")
+                    rep.add(f"PDF p. {pg}: fake heading (table/price/profile) became text  '{line}'")
                 elif (font_level := fonts.level(fonts.size(pg, text))) is not None:
                     # a heading outside the bookmarks cannot take a level the bookmarks
                     # cover: it goes below the last bookmark heading
@@ -128,7 +128,7 @@ class FixHeadingLevels(Step):
                     last_level = font_level
                     new = "#" * font_level + " " + text
                     if new != line:
-                        rep.add(f"Pág. PDF {pg}: nível pelo tamanho da fonte  '{line}' -> '{new}'")
+                        rep.add(f"PDF p. {pg}: level from font size  '{line}' -> '{new}'")
                     lines[i] = new
                 elif len(m.group(1)) == 1:
                     last_level = 1   # "#" without bookmark (Créditos, Índice...) stays
@@ -136,7 +136,7 @@ class FixHeadingLevels(Step):
                     level = min(6, last_level + 1)
                     new = "#" * level + " " + text
                     if new != line:
-                        rep.review(f"Pág. PDF {pg}: título sem marcador, nível relativo  '{line}' -> '{new}'")
+                        rep.review(f"PDF p. {pg}: heading without bookmark, relative level  '{line}' -> '{new}'")
                     lines[i] = new
         if self.p.join_part_labels:
             self._join_part_labels(doc, rep)
@@ -163,7 +163,7 @@ class FixHeadingLevels(Step):
                 if not h:
                     continue
                 new = f"{h.group(1)} {m.group(1)} {h.group(2).strip()}"
-                rep.add(f"Pág. PDF {page.pdf_page}: rótulo de parte juntado ao título  "
+                rep.add(f"PDF p. {page.pdf_page}: part label joined to the heading  "
                         f"'{line.strip()}' + '{lines[j]}' -> '{new}'")
                 lines[j] = new
                 del lines[i:j]

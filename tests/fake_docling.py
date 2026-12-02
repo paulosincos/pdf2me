@@ -1,6 +1,6 @@
 """A small stand-in for docling_core's DoclingDocument, built from real PDF
 pages (embedded images and their boxes, background boxes, text spans), so the
-figure/box steps can be compared with v2 without Docling. Only the parts of
+figure/box steps can be compared with the golden outputs without Docling. Only the parts of
 the API the code uses are implemented."""
 
 from __future__ import annotations

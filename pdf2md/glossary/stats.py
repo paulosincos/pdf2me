@@ -37,9 +37,9 @@ def items(text: str, labels_to_skip: set[str]) -> list[tuple[str, str]]:
     found = []
     for m in RE_DICE_ITEM.finditer(text):
         value = re.sub(r"\s+", "", m.group(2)).replace("−", "-").replace("–", "-")
-        found.append((m.start(), m.group(1).strip(), "dado " + value.lower()))
+        found.append((m.start(), m.group(1).strip(), "die " + value.lower()))
     for m in RE_NUMBER_ITEM.finditer(text):
-        found.append((m.start(), m.group(1).strip(), "número " + m.group(2)))
+        found.append((m.start(), m.group(1).strip(), "number " + m.group(2)))
     return [(n, v) for _, n, v in sorted(found) if normalize(n) not in labels_to_skip]
 
 
@@ -167,7 +167,7 @@ def terms_from_votes(votes: dict[str, Counter], spelling: dict[str, str], decide
         if glued(en):
             continue
         out.append(table.Term(en=spelling.get(en, en), pt=spelling.get(pt, pt), cls="stat",
-                              status="official", source=f"{label}: blocos de estatística",
+                              status="official", source=f"{label}: stat blocks",
                               confidence=1.0))
     for en, counts in votes.items():
         if en in decided or glued(en):
@@ -178,8 +178,8 @@ def terms_from_votes(votes: dict[str, Counter], spelling: dict[str, str], decide
         best, n, share, _ = d
         out.append(table.Term(en=spelling.get(en, en), pt=spelling.get(best, best), cls="stat",
                               status="proposed", confidence=round(share, 2),
-                              source=f"{label}: {n:.1f} votos de {sum(counts.values()):.1f} em "
-                                     "blocos de estatística", note="poucos votos ou empate"))
+                              source=f"{label}: {n:.1f} votes of {sum(counts.values()):.1f} in "
+                                     "stat blocks", note="few votes or a tie"))
     return out
 
 

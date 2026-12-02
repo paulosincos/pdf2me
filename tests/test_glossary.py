@@ -1,4 +1,4 @@
-"""Glossary extractor (PDF2MD.md §5.26), with short made-up text (no book text:
+"""Glossary extractor (README.md, "Glossary and translation"), with short made-up text (no book text:
 runs on a clean clone)."""
 
 import tempfile
@@ -27,7 +27,7 @@ class TestTable(unittest.TestCase):
 
     def test_hand_made_file(self):
         """Columns in any order, missing ones, spaces, comments; no status = reviewed"""
-        terms = self.roundtrip("# meu glossário\npt\ten\n Vantagem \tEdge\n\nDeadlands\tDeadlands\n")
+        terms = self.roundtrip("# my glossary\npt\ten\n Vantagem \tEdge\n\nDeadlands\tDeadlands\n")
         self.assertEqual([(t.en, t.pt, t.status) for t in terms],
                          [("Edge", "Vantagem", "reviewed"), ("Deadlands", "Deadlands", "reviewed")])
 
@@ -37,9 +37,9 @@ class TestTable(unittest.TestCase):
 
     def test_errors_name_the_line(self):
         for text, what in (("en\tpt\tstatus\nEdge\tVantagem\tok\n", "status"),
-                           ("en\tpt\tconfidence\nEdge\tVantagem\talta\n", "confiança"),
-                           ("en\tpt\nEdge\t\n", "pt vazia"),
-                           ("en\tportugues\nEdge\tVantagem\n", "cabeçalho")):
+                           ("en\tpt\tconfidence\nEdge\tVantagem\talta\n", "confidence"),
+                           ("en\tpt\nEdge\t\n", "empty pt"),
+                           ("en\tportugues\nEdge\tVantagem\n", "header")):
             with self.assertRaises(table.GlossaryError) as cm:
                 self.roundtrip(text)
             self.assertIn(what, str(cm.exception))
@@ -186,8 +186,8 @@ class TestStats(unittest.TestCase):
         text = ("They lurk in caves. Atributos: Agilidade d8, Astúcia d4 (A), Força d12+2\n"
                 "Movimentação: 6; Aparar: 5; Resistência: 7 (2)")
         self.assertEqual(items(text, set()), [
-            ("Agilidade", "dado d8"), ("Astúcia", "dado d4"), ("Força", "dado d12+2"),
-            ("Movimentação", "número 6"), ("Aparar", "número 5"), ("Resistência", "número 7")])
+            ("Agilidade", "die d8"), ("Astúcia", "die d4"), ("Força", "die d12+2"),
+            ("Movimentação", "number 6"), ("Aparar", "number 5"), ("Resistência", "number 7")])
 
     def test_votes(self):
         """Attributes in the same order: votes by position; skills sorted

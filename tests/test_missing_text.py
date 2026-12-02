@@ -1,4 +1,4 @@
-"""warn_missing_text (PDF2MD.md §5.24): PDF text missing from the Markdown."""
+"""warn_missing_text (README.md, "Step rules"): PDF text missing from the Markdown."""
 
 import unittest
 from types import SimpleNamespace

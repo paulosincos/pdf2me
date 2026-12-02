@@ -3,7 +3,7 @@
 ``load`` converts the PDF (or reads a checkpoint) and creates the
 :class:`DoclingState` in ``ctx.intermediate``; "process" steps declared for
 "docling" work on it (figures, title banners, boxes); ``export`` writes the
-Markdown (see docling_export.py). Port of v2 ``converter_pdf`` (§3).
+Markdown (see docling_export.py). (README.md, "Engines")
 
 Checkpoint: ``checkpoint_out`` saves the DoclingDocument right after the
 conversion (images embedded) as ``<output>.docling.json``; ``checkpoint_in``
@@ -27,7 +27,7 @@ class DoclingState:
     image_dir: Path                            # <output stem>_files
     transcriptions: dict = field(default_factory=dict)   # placeholder uri -> Markdown
     stats: dict = field(default_factory=dict)            # printed figure counters
-    counter: int = 0                           # ilustracao_NNN numbering
+    counter: int = 0                           # figure_NNN numbering
     embedded: dict = field(default_factory=dict)         # pdf page -> [embedded image info]
     banners: dict = field(default_factory=dict)          # figure index -> (level, title)
     recovered_text: dict = field(default_factory=dict)   # figure index -> real PDF text
@@ -74,7 +74,7 @@ class DoclingState:
 @register_engine
 class DoclingEngine(Engine):
     name = "docling"
-    description = "Converte o PDF com o Docling (tabelas, figuras, ordem de leitura)."
+    description = "Converts the PDF with Docling (tables, figures, reading order)."
     params = {
         "table_mode": "accurate",          # accurate | fast (TableFormer); accurate reads borderless tables
         "do_cell_matching": True,
@@ -88,7 +88,7 @@ class DoclingEngine(Engine):
         "rescue_empty_pages": True,        # almost empty page -> whole page to the image reader
         "rescue_min_chars": 40,
         # page breaks of the export do not match the pages (SWADE EN: 201 for 210):
-        # export page by page instead, so the page markers stay right (PDF2MD.md §9)
+        # export page by page instead, so the page markers stay right (README.md, "Decisions")
         "per_page_on_mismatch": True,
         "checkpoint_out": False,
         "checkpoint_in": "",
@@ -98,11 +98,11 @@ class DoclingEngine(Engine):
         try:
             from docling_core.types.doc import DoclingDocument
         except ImportError:
-            raise ImportError("Docling não está instalado neste Python "
-                              "(use o da venv: venv\\Scripts\\python.exe)") from None
+            raise ImportError("Docling is not installed in this Python "
+                              "(use the venv one: venv\\Scripts\\python.exe)") from None
         if self.p["checkpoint_in"]:
             path = Path(self.p["checkpoint_in"])
-            print(f"Lendo o ponto de retomada do Docling: {path.name}")
+            print(f"Reading the Docling checkpoint: {path.name}")
             doc = DoclingDocument.load_from_json(path)
         else:
             doc = self._convert(ctx)
@@ -110,7 +110,7 @@ class DoclingEngine(Engine):
                 from docling_core.types.doc import ImageRefMode
                 path = ctx.output_md.with_suffix(".docling.json")
                 doc.save_as_json(path, image_mode=ImageRefMode.EMBEDDED)
-                print(f"Ponto de retomada salvo: {path}")
+                print(f"Checkpoint saved: {path}")
         image_dir = ctx.output_md.with_name(ctx.output_md.stem + "_files")
         ctx.intermediate = DoclingState(doc=doc, image_dir=image_dir)
 
@@ -146,7 +146,7 @@ class DoclingEngine(Engine):
             picture_area_threshold=p["picture_area_threshold"],
         )
         converter = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)})
-        print(f"Iniciando conversão de: {ctx.pdf_path.name} (offset de páginas: {ctx.offset})...")
+        print(f"Converting: {ctx.pdf_path.name} (page offset: {ctx.offset})...")
         if ctx.pages:
             return converter.convert(ctx.pdf_path, page_range=ctx.pages).document
         return converter.convert(ctx.pdf_path).document

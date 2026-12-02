@@ -1,6 +1,6 @@
 """move_page_markers_out_of_tables - a page marker between two rows of the same
 table (table split by a page break) goes right after the table, so the table
-is not cut in half. Port of v2 ``tirar_marcadores_de_tabelas``."""
+is not cut in half."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ class MovePageMarkersOutOfTables(Step):
     name = "move_page_markers_out_of_tables"
     phase = "post"
     view = "text"
-    description = "Tira marcadores de página do meio de tabelas (vão para depois delas)."
+    description = "Takes page markers out of tables (they go after them)."
     after = {"rebuild_roll_tables"}
 
     def run(self, ctx, doc):

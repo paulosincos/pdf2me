@@ -3,7 +3,7 @@
 Provides ``fonts`` (pdf.fonts.FontSizes) with the size ranking already built.
 Runs after the removal steps, on the headings that are left.
 ``threshold``: minimum share of the headings for a font size to get its own
-level (old ``--limiar-fonte``; PDF2MD.md §5.3).
+level (README.md, "Step rules").
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ class MeasureFonts(Step):
     name = "measure_fonts"
     phase = "post"
     view = "pages"
-    description = "Mede o tamanho de fonte dos títulos para inferir níveis sem marcadores."
+    description = "Measures the font size of headings to infer levels without bookmarks."
     params = {"threshold": 0.035, "group_tolerance": 0.04, "min_headings": 3}
     uses = {"bookmarks"}
     provides = {"fonts"}
@@ -29,9 +29,9 @@ class MeasureFonts(Step):
         ctx.data["fonts"] = fonts
         bookmarks = ctx.data["bookmarks"]
         if bookmarks:
-            ctx.report.add(f"{len(bookmarks)} marcadores lidos do PDF; tamanho de fonte usado "
-                           "para os demais títulos.")
+            ctx.report.add(f"{len(bookmarks)} bookmarks read from the PDF; font size used "
+                           "for the other headings.")
         else:
-            ctx.report.add("Sem marcadores no PDF: níveis de título inferidos pelo tamanho da fonte "
-                           f"({len(fonts.level_by_rank)} tamanhos de título detectados).")
+            ctx.report.add("No bookmarks in the PDF: heading levels inferred from font size "
+                           f"({len(fonts.level_by_rank)} heading sizes detected).")
         return doc

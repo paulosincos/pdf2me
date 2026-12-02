@@ -12,5 +12,5 @@ class TestProfile(unittest.TestCase):
             if not pdf.is_file():
                 continue
             with self.subTest(pdf=name):
-                expected = golden("profile", f"{Path(name).stem}.perfil.txt").read_text(encoding="utf-8")
+                expected = golden("profile", f"{Path(name).stem}.profile.txt").read_text(encoding="utf-8")
                 self.assertEqual(profile(pdf) + "\n", expected)

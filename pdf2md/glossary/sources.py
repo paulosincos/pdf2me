@@ -116,7 +116,8 @@ def word_count(text: str) -> int:
 
 SMALL_WORDS = {"en": {"a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on",
                  "or", "the", "to", "vs", "with"},
-          "pt": {"a", "à", "ao", "aos", "as", "às", "com", "da", "das", "de", "do", "dos", "e",
+          "pt": {"a", "à", "ao",   # PT stopwords (book text)
+                 "aos", "as", "às", "com", "da", "das", "de", "do", "dos", "e",
                  "em", "na", "nas", "no", "nos", "o", "os", "ou", "para", "por", "sem", "um",
                  "uma"}}
 

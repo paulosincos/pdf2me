@@ -1,5 +1,5 @@
 """join_hyphenation - words hyphenated at a line, paragraph or column break.
-Not reported (too many). Port of v2 ``juntar_hifenizacao`` (PDF2MD.md §5.8)."""
+Not reported (too many). (README.md, "Step rules")"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import re
 
 from ...step import Step, register
 
-LOWER = "a-záéíóúâêôãõç"
+LOWER = "a-záéíóúâêôãõç"   # lowercase letters of the books (PT)
 
 
 @register
@@ -15,7 +15,7 @@ class JoinHyphenation(Step):
     name = "join_hyphenation"
     phase = "post"
     view = "text"
-    description = "Junta palavras hifenizadas na quebra de linha ou de parágrafo."
+    description = "Joins words hyphenated at a line or paragraph break."
 
     def run(self, ctx, doc):
         md = doc.text

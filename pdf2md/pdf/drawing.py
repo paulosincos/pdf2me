@@ -29,7 +29,7 @@ def image_boxes(page, strict: bool = False) -> list[Box]:
 
 def background_boxes(page, min_side: float = 60, max_page_share: float = 0.6) -> list[Box]:
     """Image boxes that may be a floating box background: not tiny, not the
-    whole page. Port of v2 ``_caixas_de_fundo``."""
+    whole page."""
     pw, ph = float(page.mediabox.width), float(page.mediabox.height)
     boxes = image_boxes(page)
     return [b for b in boxes if b[2] - b[0] >= min_side and b[3] - b[1] >= min_side

@@ -1,6 +1,5 @@
 """Post pipeline (engine "markdown") on the 4 reference books must give the
-golden output byte for byte (Markdown and report). Golden = v2 prototype
-output, kept identical through the migration (2026-11-28)."""
+golden output byte for byte (Markdown and report)."""
 
 import unittest
 
@@ -24,18 +23,18 @@ class TestRegressionPost(unittest.TestCase):
             stem = md_path.name[:-3]
             with self.subTest(book=stem):
                 text, report = run_post(md_path, pdf, offset)
-                self.assertEqual(report, golden("post", f"{stem}.pos.relatorio.txt").read_text(encoding="utf-8"))
-                self.assertEqual(text, golden("post", f"{stem}.pos.md").read_text(encoding="utf-8"))
+                self.assertEqual(report, golden("post", f"{stem}.post.report.txt").read_text(encoding="utf-8"))
+                self.assertEqual(text, golden("post", f"{stem}.post.md").read_text(encoding="utf-8"))
 
     def test_disabled_steps(self):
-        """Disabling steps = the old v2 flags --sem-marcadores / --manter-repetidos."""
+        """Disabling steps: no bookmarks / keep repeated lines."""
         md_path = REFERENCE / "Deadlands - Compêndio.original.md"
         pdf = PDFS / "Deadlands - Compêndio (SWADE) (+).pdf"
         if not (md_path.is_file() and pdf.is_file()):
-            self.skipTest("Compêndio ausente")
-        for key, disabled in (("sem_marcadores", ["read_bookmarks"]),
-                              ("manter_repetidos", ["remove_repeated_lines", "remove_side_tabs"])):
+            self.skipTest("Compêndio missing")
+        for key, disabled in (("no_bookmarks", ["read_bookmarks"]),
+                              ("keep_repeated", ["remove_repeated_lines", "remove_side_tabs"])):
             with self.subTest(option=key):
                 text, report = run_post(md_path, pdf, 2, disabled)
-                self.assertEqual(report, golden("options", f"compendio.{key}.relatorio.txt").read_text(encoding="utf-8"))
-                self.assertEqual(text, golden("options", f"compendio.{key}.md").read_text(encoding="utf-8"))
+                self.assertEqual(report, golden("options", f"compendium.{key}.report.txt").read_text(encoding="utf-8"))
+                self.assertEqual(text, golden("options", f"compendium.{key}.md").read_text(encoding="utf-8"))

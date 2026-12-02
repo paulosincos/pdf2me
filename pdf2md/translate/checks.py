@@ -1,4 +1,4 @@
-"""Automatic checks of one translated segment (PDF2MD.md §5.27).
+"""Automatic checks of one translated segment (README.md, "Glossary and translation").
 
 Each check returns a problem description (in Portuguese, it goes to the model
 on the retry and to the report) or nothing. A segment that still fails after
@@ -20,16 +20,16 @@ def check(source: str, translation: str, hits: list[Hit], p: dict) -> list[str]:
     if tags(source) != tags(translation):
         missing = tags(source) - tags(translation)
         extra = tags(translation) - tags(source)
-        problems.append("marcas diferentes do original"
-                        + (f" (faltam {', '.join(missing)})" if missing else "")
-                        + (f" (sobram {', '.join(extra)})" if extra else ""))
+        problems.append("tags differ from the original"
+                        + (f" (missing {', '.join(missing)})" if missing else "")
+                        + (f" (extra {', '.join(extra)})" if extra else ""))
     a, b = anchors(strip_tags(source)), anchors(_centuries(strip_tags(translation)))
     if a != b:
         miss = a - b
         more = b - a
-        problems.append("números/dados diferentes do original"
-                        + (f": faltam {', '.join(miss)}" if miss else "")
-                        + (f"; sobram {', '.join(more)}" if more else ""))
+        problems.append("numbers/dice differ from the original"
+                        + (f": missing {', '.join(miss)}" if miss else "")
+                        + (f"; extra {', '.join(more)}" if more else ""))
     for h in hits:
         if not h.enforced:
             continue
@@ -38,20 +38,20 @@ def check(source: str, translation: str, hits: list[Hit], p: dict) -> list[str]:
             options = [h.term.en]
         options += [pt for _, pt in h.term.variant_pairs()]
         if not present(translation, options):
-            problems.append(f"o termo '{h.term.en}' deve ser traduzido como '{options[0]}'")
+            problems.append(f"the term '{h.term.en}' must be translated as '{options[0]}'")
     english = english_words(strip_tags(translation), hits, p["english_words"])
     if english >= p["max_english_words"]:
-        problems.append(f"sobrou texto em inglês ({english} palavras como 'the', 'of', 'and')")
+        problems.append(f"English text left ({english} words like 'the', 'of', 'and')")
     src_words = len(strip_tags(source).split())
     if src_words >= p["length_min_words"]:
         ratio = len(strip_tags(translation)) / max(1, len(strip_tags(source)))
         if ratio < p["length_ratio_min"]:
-            problems.append(f"tradução curta demais ({ratio:.2f} do original): parece resumo ou omissão")
+            problems.append(f"translation too short ({ratio:.2f} of the original): looks like a summary or omission")
         elif ratio > p["length_ratio_max"]:
-            problems.append(f"tradução longa demais ({ratio:.2f} do original): parece acréscimo")
+            problems.append(f"translation too long ({ratio:.2f} of the original): looks like an addition")
     if src_words >= 3 and strip_tags(source).strip() == strip_tags(translation).strip() \
             and not only_names(strip_tags(source)):
-        problems.append("o texto voltou sem tradução")
+        problems.append("the text came back untranslated")
     return problems
 
 

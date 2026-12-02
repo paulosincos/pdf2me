@@ -103,7 +103,7 @@ def column_edge(pieces: list[tuple], piece: tuple, page_width: float, bottom: bo
 
 def continues_by_position(reader, page_a: int, page_b: int, end_a: str, start_b: str,
                           snippet: int, tolerance: float) -> tuple[bool, str]:
-    """Second PDF check for joins (PDF2MD.md §5.18): A ends at the foot of a column
+    """Second PDF check for joins (README.md, "Step rules"): A ends at the foot of a column
     and B starts at the top of the NEXT column (same page, left -> right) or of the
     next page, in the same font and size. Returns (ok, reason)."""
     a_snip, b_snip = compact(end_a)[-snippet:], compact(start_b)[:snippet]
@@ -119,22 +119,22 @@ def continues_by_position(reader, page_a: int, page_b: int, end_a: str, start_b:
                 continue
             width = float(reader.pages[pa - 1].mediabox.width)
             if a[3] != b[3] or abs(a[4] - b[4]) >= 0.3:
-                return False, "fonte diferente"
+                return False, "different font"
             if not column_edge(pieces_a, a, width, bottom=True, tolerance=tolerance):
-                return False, "A não termina no pé da coluna"
+                return False, "A does not end at the foot of the column"
             if not column_edge(pieces_b, b, width, bottom=False, tolerance=tolerance):
-                return False, "B não começa no topo da coluna"
+                return False, "B does not start at the top of the column"
             def has_half(pieces, size, right):
                 return any(abs(p[4] - size) < 0.3 and (p[1] >= width / 2) == right for p in pieces)
             if pb == pa and not (a[1] < width / 2 <= b[1]):
-                return False, "não é a coluna seguinte"
+                return False, "not the next column"
             if pb == pa + 1:
                 a_last = a[1] >= width / 2 or not has_half(pieces_a, a[4], right=True)
                 b_first = b[1] < width / 2 or not has_half(pieces_b, b[4], right=False)
                 if not (a_last and b_first):
-                    return False, "não é a coluna seguinte"
-            return True, f"pé da coluna (PDF {pa}) → topo da seguinte (PDF {pb})"
-    return False, "trecho não achado (ou repetido) no PDF"
+                    return False, "not the next column"
+            return True, f"foot of the column (PDF {pa}) → top of the next (PDF {pb})"
+    return False, "span not found (or repeated) in the PDF"
 
 
 def neighbors_in_pdf(pdf_text: str, end_a: str, start_b: str, snippet: int, max_distance: int) -> bool:

@@ -1,6 +1,6 @@
 """remove_side_tabs - removes the whole line equal to the rotated side tab of
 THAT page. A heading stays if a bookmark of that page has the same text
-(chapter opening). Port of v2 ``remover_laterais`` (PDF2MD.md §5.17)."""
+(chapter opening). (README.md, "Step rules")"""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class RemoveSideTabs(Step):
     name = "remove_side_tabs"
     phase = "post"
     view = "pages"
-    description = "Remove as abas laterais de capítulo (texto girado) do conteúdo."
+    description = "Removes chapter side tabs (rotated text) from the content."
     params = {
         # a heading also stays when it ends a heading split in lines whose joined
         # text is in a bookmark of that page: the engine split "Regras dos Campos
@@ -64,5 +64,5 @@ class RemoveSideTabs(Step):
                 new.append(line)
             page.lines[:] = new
         for text, n in sorted(removed.items()):
-            ctx.report.review(f"aba lateral (texto girado na borda) removida {n}x: '{text}'")
+            ctx.report.review(f"side tab (rotated text on the edge) removed {n}x: '{text}'")
         return doc

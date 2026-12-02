@@ -1,4 +1,4 @@
-"""Translator (PDF2MD.md §5.27), with short made-up text and a fake model (no
+"""Translator (README.md, "Glossary and translation"), with short made-up text and a fake model (no
 book text, no Ollama: runs on a clean clone)."""
 
 import contextlib
@@ -126,13 +126,13 @@ class TestChecks(unittest.TestCase):
                          [])
 
     def test_each_problem(self):
-        cases = [("The <b>Marshal</b> rolls.", "O Delegado rola.", "marcas"),
-                 ("He rolls 2d6+1 and gets +2.", "Ele rola 2d6 e ganha +2.", "números"),
+        cases = [("The <b>Marshal</b> rolls.", "O Delegado rola.", "tags"),
+                 ("He rolls 2d6+1 and gets +2.", "Ele rola 2d6 e ganha +2.", "numbers"),
                  ("The Marshal rolls.", "O Xerife rola.", "Delegado"),
                  ("The man rides into the town with the horse.", "The man rides into the town with o "
-                  "cavalo.", "inglês"),
+                  "cavalo.", "English"),
                  ("The posse rides at dawn and the town sleeps quietly through the long night.",
-                  "O bando parte.", "curta")]
+                  "O bando parte.", "too short")]
         for src, tr, what in cases:
             self.assertTrue(any(what in p for p in self.problems(src, tr)), (src, what))
 
@@ -148,7 +148,7 @@ class TestModelAnswer(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(parse_answer('```json\n["a", "b"]\n```', 2), ["a", "b"])
         self.assertIsNone(parse_answer('["a"]', 2))
-        self.assertIsNone(parse_answer("não sei", 1))
+        self.assertIsNone(parse_answer("no idea", 1))
 
 
 # -- the whole translation, with a fake model -----------------------------------
@@ -188,7 +188,7 @@ class FakeModel:
 
 class TestPipeline(unittest.TestCase):
     def run_translation(self, folder, model, **step_params):
-        md = folder / "livro.md"
+        md = folder / "book.md"
         md.write_text(MD, encoding="utf-8")
         gl = folder / "g.tsv"
         save(gl, terms())
@@ -200,7 +200,7 @@ class TestPipeline(unittest.TestCase):
         cfg["steps"][3]["params"]["cache_dir"] = str(folder / "cache")
         ctx = Context(pdf_path=None, config=cfg)
         ctx.data["source_name"] = md.name
-        ctx.output_md = folder / "livro.pt.md"
+        ctx.output_md = folder / "book.pt.md"
         ctx._services["ollama"] = model
         with contextlib.redirect_stdout(io.StringIO()):
             doc = Pipeline(cfg).run(ctx)
@@ -216,7 +216,7 @@ class TestPipeline(unittest.TestCase):
             self.assertIn("[o mapa](mapa.md)", text)
             self.assertIn("It grants +2 to Spirit rolls.", text)              # refused: original
             self.assertTrue(ctx.report.review_count >= 1)
-            self.assertTrue((Path(d) / "livro.lado-a-lado.md").is_file())
+            self.assertTrue((Path(d) / "book.side-by-side.md").is_file())
             # second run: everything that passed comes from the cache; only the refused
             # segment goes to the model again (in its batch, then the retry)
             model2 = FakeModel(refuse=["Spirit"])

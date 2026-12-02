@@ -1,4 +1,4 @@
-"""warn_out_of_order (PDF2MD.md §5.25), with short made-up text."""
+"""warn_out_of_order (README.md, "Step rules"), with short made-up text."""
 
 import unittest
 from types import SimpleNamespace
@@ -29,7 +29,7 @@ class TestOutOfOrder(unittest.TestCase):
         md = f"`📄 Pág. 1`\n\n{P1}\n\n## Título no meio\n\n{OTHER}\n\n{P2}\n"
         out = warnings(md, f"{P1}\n{P2}\nTítulo no meio\n{OTHER}")
         self.assertEqual(len(out), 1)
-        self.assertIn("frase continua em outro lugar", out[0])
+        self.assertIn("sentence continues elsewhere", out[0])
         self.assertIn("até encontrar' ⟂ 'um acampamento", out[0])
 
     def test_pieces_of_one_block_swapped(self):
@@ -37,7 +37,7 @@ class TestOutOfOrder(unittest.TestCase):
         md = f"`📄 Pág. 1`\n\n{OTHER}\n\n{P2} {P1}\n"
         out = warnings(md, f"{OTHER}\n{P1}\n{P2}")
         self.assertEqual(len(out), 1)
-        self.assertIn("mesmo trecho em ordem trocada", out[0])
+        self.assertIn("same span swapped", out[0])
 
     def test_uppercase_start_before_other_block_ignored(self):
         """a block starting in uppercase that comes BEFORE the open sentence: no warning"""

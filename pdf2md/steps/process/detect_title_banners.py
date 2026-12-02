@@ -1,7 +1,7 @@
 """detect_title_banners - titles drawn over art ("COMEÇANDO", "CAPÍTULO UM /
 PERSONAGENS", "ANCESTRALIDADES") that Docling treats as a figure, and real
-PDF text swallowed by a figure (paragraph, speech balloon). PDF2MD.md
-§5.14-5.15. Port of v2 ``detectar_faixas``.
+PDF text swallowed by a figure (paragraph, speech balloon). README.md,
+"Step rules".
 
 Rule agreed with the user: never mix real text and text in an image.
 
@@ -220,8 +220,8 @@ class DetectTitleBanners(Step):
     name = "detect_title_banners"
     phase = "process"
     engines = {"docling"}
-    description = ("Títulos desenhados sobre imagem viram texto; texto real coberto por figura volta ao "
-                   "parágrafo ou é recuperado abaixo da imagem.")
+    description = ("Headings drawn over an image become text; real text covered by a figure goes back to "
+                   "the paragraph or is recovered below the image.")
     params = {
         "min_side_px": 48,
         "min_real_letters": 40,     # this much real text inside the figure = recover it as text
@@ -362,8 +362,8 @@ class DetectTitleBanners(Step):
                     level = level_for(b, picture)
                     banners[k] = (level, text)
                     hidden.pop(k, None)   # it was only the title
-                    rep.add(f"Pág. PDF {page}: título sobre imagem, texto do PDF  '{'#' * level} {text}'"
-                            + (f" (marcador '{b.title}')" if b else ""))
+                    rep.add(f"PDF p. {page}: heading over image, PDF text  '{'#' * level} {text}'"
+                            + (f" (bookmark '{b.title}')" if b else ""))
                 continue   # there is real text: never OCR this figure
             # 2nd: image without text in the PDF -> OCR
             text = banner_text(ctx.ocr, img, min_score=p.min_ocr_score, max_chars=p.max_title_chars)
@@ -382,8 +382,8 @@ class DetectTitleBanners(Step):
                 continue
             level = level_for(b, picture)
             banners[k] = (level, text)
-            origin = f"marcador '{b.title}'" if b else f"modelo de faixa repetido {same}x"
-            rep.add(f"Pág. PDF {page}: título desenhado lido por OCR  '{'#' * level} {text}' ({origin})")
+            origin = f"bookmark '{b.title}'" if b else f"banner shape repeated {same}x"
+            rep.add(f"PDF p. {page}: drawn heading read by OCR  '{'#' * level} {text}' ({origin})")
         for k, missing in hidden.items():
             page = figures[k][0].prov[0].page_no
             # runs of consecutive hidden lines (same column): put back in the paragraph if possible
@@ -401,7 +401,7 @@ class DetectTitleBanners(Step):
                 if done:
                     before, after = done
                     spliced += 1
-                    rep.review(f"Pág. PDF {page}: texto do PDF coberto por figura, reinserido no parágrafo: "
+                    rep.review(f"PDF p. {page}: PDF text covered by a figure, re-inserted into the paragraph: "
                                f"'…{before} ⟂ {text[:60]} ⟂ {after}…'")
                 else:
                     left.extend(run)
@@ -414,7 +414,7 @@ class DetectTitleBanners(Step):
             else:
                 recovered[k] = format_real_text(left, repeated_keys) if left else ""
             if recovered[k]:
-                rep.review(f"Pág. PDF {page}: texto do PDF engolido por figura, "
-                           f"recuperado (confira parágrafos): '{recovered[k][:60]}...'")
+                rep.review(f"PDF p. {page}: PDF text swallowed by a figure, "
+                           f"recovered (check paragraphs): '{recovered[k][:60]}...'")
         st.banners, st.recovered_text = banners, recovered
 

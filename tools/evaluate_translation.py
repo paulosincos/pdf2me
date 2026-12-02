@@ -1,17 +1,18 @@
-"""Avaliação da tradução contra a edição oficial (TRANSLATION_PLAN.md §3, PDF2MD.md §5.27).
+"""Evaluates a translation against the official edition (README.md, "Translation").
 
-Compara o texto corrido de uma tradução feita pelo pacote (com --pages) com o
-texto oficial em português, só nas seções que o alinhamento do glossário casou
-por conteúdo (as edições diferem; o resto não é comparável). Títulos ficam de
-fora (o glossário veio dos mesmos livros: seriam acerto garantido).
+Compares the running text of a translation made by the package (with --pages)
+with the official Portuguese text, only on the sections the glossary alignment
+matched by content (the editions differ; the rest is not comparable). Headings
+are left out (the glossary came from the same books: they would be right by
+construction).
 
-Uso:
-    python ferramentas/avaliar_traducao.py PARES.json RÓTULO TRADUZIDO.pt.md A-B [--glossary G]
+Usage:
+    python tools/evaluate_translation.py PAIRS.json LABEL TRANSLATED.pt.md A-B [--glossary G]
 
-Métricas por seção e no total:
-- chrF (n-gramas de caracteres, 1 a 6, beta = 2): semelhança com o oficial;
-- base: chrF do inglês original contra o oficial (piso);
-- termos: % das ocorrências de termos do glossário traduzidas como no glossário.
+Metrics per section and in total:
+- chrF (character n-grams, 1 to 6, beta = 2): similarity to the official text;
+- base: chrF of the English original against the official text (floor);
+- terms: % of glossary term occurrences translated as in the glossary.
 """
 
 from __future__ import annotations
@@ -62,13 +63,13 @@ def main(argv=None) -> int:
     ap.add_argument("label")
     ap.add_argument("translated", type=Path)
     ap.add_argument("pages")
-    ap.add_argument("--glossary", type=Path, default=Path("glossary/glossario.tsv"))
+    ap.add_argument("--glossary", type=Path, default=Path("glossary/glossary.tsv"))
     ap.add_argument("--min-words", type=int, default=30)
     args = ap.parse_args(argv)
     p = DEFAULTS["glossary"]
     item = next((x for x in load_pairs(args.pairs) if x["label"] == args.label), None)
     if item is None:
-        print(f"rótulo {args.label!r} não está em {args.pairs}")
+        print(f"label {args.label!r} is not in {args.pairs}")
         return 2
     first, _, last = args.pages.partition("-")
     first, last = int(first), int(last or first)
@@ -82,8 +83,8 @@ def main(argv=None) -> int:
     in_range = [s for s in en.sections if s.page is not None and first <= s.page <= last]
     if len(in_range) != len(translated):
         # the translation keeps the headings: same sections, same order
-        print(f"aviso: {len(in_range)} seções EN no intervalo, {len(translated)} na tradução; "
-              "compara pelas que coincidem em ordem")
+        print(f"warning: {len(in_range)} EN sections in the range, {len(translated)} in the translation; "
+              "comparing those that match in order")
     by_en = {s.index: t for s, t in zip(in_range, translated)}
     gl = Glossary(table.load(args.glossary))
     rows, hits, ok = [], 0, 0
@@ -99,15 +100,15 @@ def main(argv=None) -> int:
                 hits += 1
                 ok += present(t, h.term.options() + [b for _, b in h.term.variant_pairs()])
     if not rows:
-        print("nenhuma seção comparável no intervalo")
+        print("no comparable section in the range")
         return 1
     for name, c, base in rows:
         print(f"  {c:5.1%}  (base {base:5.1%})  {name}")
     mean = sum(r[1] for r in rows) / len(rows)
     base = sum(r[2] for r in rows) / len(rows)
-    print(f"seções comparadas: {len(rows)}; chrF médio {mean:.1%} (inglês sem traduzir: {base:.1%}); "
-          f"termos do glossário: {ok}/{hits} ({ok / hits:.0%})" if hits else
-          f"seções comparadas: {len(rows)}; chrF médio {mean:.1%} (base {base:.1%})")
+    print(f"sections compared: {len(rows)}; mean chrF {mean:.1%} (untranslated English: {base:.1%}); "
+          f"glossary terms: {ok}/{hits} ({ok / hits:.0%})" if hits else
+          f"sections compared: {len(rows)}; mean chrF {mean:.1%} (base {base:.1%})")
     return 0
 
 

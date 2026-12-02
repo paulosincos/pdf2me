@@ -2,7 +2,7 @@
 Resultado") that the engine exported as lists/paragraphs become 2-column
 Markdown tables. Handles 1d6 sub-rolls inside a row, values split from their
 text and loose values left after the table. Every rebuilt table goes to
-review. Port of v2 ``reconstruir_tabelas`` (PDF2MD.md §5.7).
+review. (README.md, "Step rules")
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from ...headings import RE_TABLE_HEADER, RE_TABLE_HEADER_ONLY
 from ...step import Step, register
 from ...text import RE_BOX_MARK
 
-CARDS = ("Curinga Vermelho", "Curinga Preto", "Dois", "Três", "Quatro", "Cinco",
+CARDS = ("Curinga Vermelho",   # playing cards as written in the books (PT)
+         "Curinga Preto", "Dois", "Três", "Quatro", "Cinco",
          "Seis", "Sete", "Oito", "Nove", "Dez", "Valete", "Dama", "Rei", "Ás")
 RE_ROW = re.compile(r"^(?:-\s+)?([-+]?\d+(?:\s*[-–/]\s*[-+]?\d+)*(?:\+X)?)\s+(\S.*)$")
 RE_SUBROLL = re.compile(r"[1-6](?:-[1-6])?")
@@ -37,7 +38,7 @@ class RebuildRollTables(Step):
     name = "rebuild_roll_tables"
     phase = "post"
     view = "pages"
-    description = "Reconstrói tabelas de rolagem que viraram listas."
+    description = "Rebuilds roll tables that became lists."
     params = {"max_header_words": 3, "max_prefix_length": 400, "min_rows": 2}
     after = {"fix_heading_levels", "insert_missing_headings"}
 
@@ -138,6 +139,6 @@ class RebuildRollTables(Step):
             table += [f"| {v} | {txt.replace('|', '/')} |" for v, txt in rows]
             before = [x for h in kept_headings for x in (h, "")]
             lines[i:j] = before + table + [""]
-            rep.review(f"Pág. PDF {pg}: tabela reconstruída '{header[0]} | {header[1]}' "
-                       f"({len(rows)} linhas) - conferir valores e linhas de continuação")
+            rep.review(f"PDF p. {pg}: table rebuilt '{header[0]} | {header[1]}' "
+                       f"({len(rows)} rows) - check values and continuation lines")
             i += len(before) + len(table) + 1

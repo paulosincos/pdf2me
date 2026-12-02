@@ -1,4 +1,4 @@
-"""PDF bookmarks (outline) as a flat list. Port of v2 ``ler_marcadores``."""
+"""PDF bookmarks (outline) as a flat list."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ class Bookmark:
     title: str
     level: int          # 1 = chapter (relative to the base depth)
     pdf_page: int
-    side: bool          # "[Title]": sidebar/box convention (Deadlands Livro de Regras)
+    side: bool          # "[Title]": sidebar/box convention (Deadlands core rulebook, PT edition)
     used: bool = False  # matched to a heading of the Markdown
 
 

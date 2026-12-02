@@ -1,7 +1,7 @@
 """detect_side_tabs - chapter tabs printed as rotated text on the page edge.
 
 Provides ``side_tabs``: {pdf page: {compact key: text}} of rotated (90°) text
-repeated on several pages. Port of v2 ``detectar_laterais`` (PDF2MD.md §5.17).
+repeated on several pages. (README.md, "Step rules")
 
 Measured: SWADE "CAPÍTULO 1" (32 pages), Livro de Regras "TERRA DE NINGUÉM"
 (14), Compêndio "RELÍQUIAS" (9); rotated credits appear on 1-2 pages only.
@@ -20,7 +20,7 @@ from ...text import compact
 class DetectSideTabs(Step):
     name = "detect_side_tabs"
     phase = "pre"
-    description = "Acha abas laterais (texto girado na borda) repetidas em várias páginas."
+    description = "Finds side tabs (rotated text on the edge) repeated on several pages."
     params = {"min_pages": 3, "min_length": 3, "max_length": 60}
     provides = {"side_tabs"}
 

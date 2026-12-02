@@ -6,7 +6,7 @@
 3. per page, in order: append embedded images Docling did not detect
    (``recover_missing_images``) and rescue almost empty pages through the
    image reader (``rescue_empty_pages``). Kept together because the image
-   numbering (ilustracao_NNN) follows that order.
+   numbering (figure_NNN) follows that order.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from ..document import PAGE_MARKER, Document
 from ..vision.images import to_png
 from ..vision.reader import DRAWING
 
-PAGE_BREAK = "<!-- quebra-de-pagina -->"
+PAGE_BREAK = "<!-- page-break -->"
 
 
 def export_markdown(ctx, p) -> Document:
@@ -40,17 +40,17 @@ def export_markdown(ctx, p) -> Document:
         blocks = [by_page.get(n, "") for n in numbers]
     elif len(blocks) != len(numbers):
         if p.get("per_page_on_mismatch", True):
-            print(f"Aviso: {len(blocks)} blocos para {len(numbers)} páginas; exportando página "
-                  "por página para manter a numeração.")
+            print(f"Warning: {len(blocks)} blocks for {len(numbers)} pages; exporting page "
+                  "by page to keep the numbering.")
             blocks = [finish(doc.export_to_markdown(image_mode=ImageRefMode.REFERENCED, page_no=n,
                                                     include_annotations=False)) for n in numbers]
         else:
-            print(f"Aviso: {len(blocks)} blocos para {len(numbers)} páginas; numeração pode ficar deslocada.")
+            print(f"Warning: {len(blocks)} blocks for {len(numbers)} pages; numbering may be shifted.")
 
     extras = _missing_images(st) if p["recover_missing_images"] else {}
     n_extras = sum(len(v) for v in extras.values())
     if n_extras:
-        print(f"Imagens não detectadas pelo Docling, recuperadas do PDF: {n_extras}")
+        print(f"Images missed by Docling, recovered from the PDF: {n_extras}")
 
     def save(img, name):
         image_dir.mkdir(parents=True, exist_ok=True)
@@ -69,19 +69,19 @@ def export_markdown(ctx, p) -> Document:
                 block += f"\n\n{answer}"
             else:
                 st.counter += 1
-                name = f"ilustracao_{st.counter:03d}.png"
+                name = f"figure_{st.counter:03d}.png"
                 save(img, name)
                 block += f"\n\n![Ilustração recuperada do PDF]({urllib.parse.quote(f'{image_dir.name}/{name}')})"
         clean = block.replace("<!-- image -->", "").strip()
         page = doc.pages[page_no]
         if (p["rescue_empty_pages"] and len(clean) < p["rescue_min_chars"] and "![" not in block
                 and page.image and page.image.pil_image):
-            print(f"Resgatando página {page_no} (livro p. {book_page})...")
+            print(f"Rescuing page {page_no} (book p. {book_page})...")
             answer = reader.read(page.image.pil_image, st.stats, page_no)
             prefix = f"{clean}\n\n" if clean else ""
             if answer.strip().upper() == DRAWING:
                 st.counter += 1
-                name = f"pagina_{page_no:03d}.png"
+                name = f"page_{page_no:03d}.png"
                 image_dir.mkdir(parents=True, exist_ok=True)
                 page.image.pil_image.save(image_dir / name, format="PNG")
                 block = f"{prefix}![Página {book_page}]({image_dir.name}/{name})"
@@ -92,7 +92,7 @@ def export_markdown(ctx, p) -> Document:
         if block:
             parts.append(block)
     if st.counter:
-        print(f"{st.counter} ilustrações salvas em: {image_dir}")
+        print(f"{st.counter} figures saved to: {image_dir}")
     return Document("\n\n".join(parts), ctx.offset)
 
 
