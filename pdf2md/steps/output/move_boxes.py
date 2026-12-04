@@ -67,7 +67,7 @@ class MoveBoxes(Step):
             return doc
         print("Checking boxes that split sentences (asking the model)...")
         try:   # optional: an error here must not lose hours of conversion
-            doc.text = self.move(doc.text, ctx.report, ctx.ollama.ask)
+            doc.text = self.move(doc.text, ctx.report, ctx.llm("text").ask)
         except Exception as error:
             print(f"Warning: moving boxes failed ({error}); boxes kept in place.")
         return doc
@@ -88,7 +88,7 @@ class MoveBoxes(Step):
             try:
                 answer = ask(PROMPT_CONTINUITY.format(a=a[-n:], b=b[:n]))
             except Exception as error:
-                rep.add(f"Box not moved (Ollama failed: {error}): '{b[:50]}…'")
+                rep.add(f"Box not moved (model failed: {error}): '{b[:50]}…'")
                 continue
             r = unicodedata.normalize("NFKD", answer).encode("ascii", "ignore").decode().strip().upper()
             if re.match(r"^YES\b", r):

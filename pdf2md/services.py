@@ -10,12 +10,26 @@ import copy
 from .config import ConfigError
 
 DEFAULTS = {
+    # model provider per use; "" = the "provider" one (README.md, "Services")
+    "llm": {
+        "provider": "ollama",   # ollama | claude_cli
+        "images": "",           # figure transcription
+        "text": "",             # short questions (move_boxes)
+        "translate": "",        # translate_model
+    },
     "ollama": {
         "url": "http://localhost:11434",
         "model": "gemma:gen",
         "retries": 3,           # retry with a 5 s, then 15 s wait
         "timeout": 120,
         "max_tokens": 2500,
+    },
+    "claude_cli": {
+        "command": "claude",    # name on the PATH or full path (~/.local/bin is also searched)
+        "model": "sonnet",      # alias or full name (claude --model)
+        "retries": 2,
+        "timeout": 300,         # seconds per call (process start included)
+        "effort": "",           # "" = CLI default; low | medium | high | xhigh | max
     },
     "images": {
         "mode": "auto",           # auto | ocr | model
@@ -87,4 +101,9 @@ def resolve(cfg: dict) -> dict:
             if isinstance(default, (int, float)) and not isinstance(value, (int, float)):
                 raise ConfigError(f"services.{section}.{key} must be a number, got {value!r}")
             out[section][key] = value
+    from .llm import PROVIDERS
+    for key, value in out["llm"].items():
+        if (value or key == "provider") and value not in PROVIDERS:
+            raise ConfigError(f"services.llm.{key} must be one of {', '.join(PROVIDERS)}"
+                              + ("" if key == "provider" else " or ''") + f", got {value!r}")
     return out

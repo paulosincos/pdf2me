@@ -12,9 +12,10 @@ Options shared by convert/post/config:
     --set STEP.PARAM=VALUE   step parameter (VALUE parsed as JSON)
     --enable STEP / --disable STEP
     --engine-set PARAM=VALUE engine parameter
-    --service SECTION.KEY=VALUE   e.g. ollama.model=gemma:gen, images.mode=ocr
+    --service SECTION.KEY=VALUE   e.g. ollama.model=gemma:gen, images.mode=ocr, llm.translate=claude_cli
     --images auto|ocr|model  shortcut for --service images.mode=...
-    --model NAME             shortcut for --service ollama.model=...
+    --provider ollama|claude_cli  shortcut for --service llm.provider=... (every use without its own)
+    --model NAME             model of the provider of --provider (else of services.llm.provider)
     --report review|all      report verbosity (default: config "report.level", else review)
 """
 
@@ -29,6 +30,7 @@ from pathlib import Path
 from . import config as config_mod
 from .config import ConfigError
 from .context import Context
+from .llm import PROVIDERS, LLMError
 from .step import PHASES, REGISTRY
 
 
@@ -41,6 +43,7 @@ def _common(p, config="default"):
     p.add_argument("--engine-set", action="append", default=[], metavar="PARAM=VALUE")
     p.add_argument("--service", action="append", default=[], metavar="SECTION.KEY=VALUE")
     p.add_argument("--images", choices=("auto", "ocr", "model"))
+    p.add_argument("--provider", choices=PROVIDERS)
     p.add_argument("--model")
     p.add_argument("--report", choices=("review", "all"),
                    help="report: only the [REVIEW] items (default) or every change")
@@ -103,17 +106,20 @@ def _load_config(args, engine=None, engine_params=None):
     services = list(args.service)
     if args.images:
         services.append(f"images.mode={args.images}")
-    if args.model:
-        services.append(f"ollama.model={args.model}")
+    if args.provider:
+        services.append(f"llm.provider={args.provider}")
     params = {**_parse_pairs(args.engine_set, "--engine-set"), **(engine_params or {})}
     cfg = config_mod.apply_overrides(cfg, sets=args.set, enable=args.enable, disable=args.disable,
                                      engine=engine, engine_params=params, services=services)
+    from .services import resolve
+    if args.model:
+        provider = resolve(cfg)["llm"]["provider"]
+        cfg = config_mod.apply_overrides(cfg, services=[f"{provider}.model={args.model}"])
     if args.offset is not None:
         cfg["offset"] = args.offset
     if args.report:
         cfg.setdefault("report", {})["level"] = args.report
     config_mod.report_level(cfg)         # validate early
-    from .services import resolve
     resolve(cfg)                         # validate services early
     return cfg
 
@@ -260,14 +266,18 @@ def main(argv=None) -> int:
                           pages=pages)
             mode = ctx.services["images"]["mode"]
             if mode != "ocr" and cfg["engine"].get("name") == "docling":
-                ctx.ollama.check_model()
-            print(f"Image reading: {mode}")
+                from .llm import provider_for
+                providers = {provider_for(ctx.services, role): role for role in ("images", "text")}
+                for role in providers.values():
+                    ctx.llm(role).check()
+                print(f"Image reading: {mode} ({provider_for(ctx.services, 'images')})")
+            else:
+                print(f"Image reading: {mode}")
             suffix = f".p{pages[0]}-{pages[1]}" if pages else ""
             return _run(cfg, ctx, out_dir / f"{pdf.stem}{suffix}.md")
     except Exception as e:
         from .glossary.table import GlossaryError
-        from .vision.ollama import OllamaError
-        if isinstance(e, (ConfigError, FileNotFoundError, NotImplementedError, OllamaError, ImportError,
+        if isinstance(e, (ConfigError, FileNotFoundError, NotImplementedError, LLMError, ImportError,
                           GlossaryError)):
             print(f"Error: {e}", file=sys.stderr)
             return 2

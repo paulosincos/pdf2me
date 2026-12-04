@@ -4,9 +4,9 @@ Converts tabletop RPG books from PDF to Markdown, meant to be read in
 **Obsidian** (`> [!note]` callouts, images in `<name>_files/`, a
 `` `📄 Pág. X` `` marker with the printed page number). It uses
 [Docling](https://github.com/docling-project/docling) for the layout, pypdf to
-check text, bookmarks and fonts, OCR (rapidocr) and a local vision model
-(Ollama) for figures. It also builds an EN→PT glossary of official terms and
-translates converted books with it.
+check text, bookmarks and fonts, OCR (rapidocr) and a vision model for figures
+(local Ollama by default, or the Claude Code CLI). It also builds an EN→PT
+glossary of official terms and translates converted books with it.
 
 The books are used as rules references, so **fidelity to the book comes before
 looks**: the converter never invents text, values or headings. When it is not
@@ -39,7 +39,9 @@ into the Markdown (the `📄 Pág. X` marker, image alt text). `AGENTS.md`
 
 Requirements: Windows, Python 3.12 and, for a full conversion,
 [Ollama](https://ollama.com) running at `http://localhost:11434` with a vision
-model (default `gemma:gen`; change it with `--model`).
+model (default `gemma:gen`; change it with `--model`), or the
+[Claude Code CLI](https://docs.claude.com/en/docs/claude-code) with
+`--provider claude_cli` (see [Services](#services)).
 
 ```shell
 git clone <repository-url> pdf2md
@@ -63,7 +65,7 @@ After `pip install -e .` there is also a `pdf2md` command.
 To check the installation without any PDF (seconds):
 
 ```shell
-.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_ollama tests.test_glossary tests.test_translate
+.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_llm tests.test_glossary tests.test_translate
 ```
 
 ## Installation
@@ -85,6 +87,9 @@ py -3.12 -m venv venv
   `gemma:gen`), parallelism 1: images go one at a time (costs time, not errors).
   A conversion checks at the start that the model exists (except with
   `--images ocr`, which does not use it).
+- Optional: the **Claude Code CLI** (`claude`, logged in), for the
+  `claude_cli` provider. Found on the PATH or in `~/.local/bin` (where the
+  native installer puts it); otherwise set `services.claude_cli.command`.
 - Optional: `coverage` (test coverage).
 - Always use `.\venv\Scripts\python.exe -m pip ...`: the venv's `.exe`
   shortcuts (`pip.exe`...) point to an old project path.
@@ -123,9 +128,10 @@ pdf2md.bat translate "book.md" [--pages 10-20] [--side-by-side]
 | `--set step.param=VALUE` | a step parameter (VALUE read as JSON) |
 | `--enable S` / `--disable S` | turns a step on/off |
 | `--engine-set PARAM=VALUE` | an engine parameter |
-| `--service section.key=VALUE` | a service, e.g. `ollama.model=qwen:gen` |
+| `--service section.key=VALUE` | a service, e.g. `ollama.model=qwen:gen`, `llm.translate=claude_cli` |
 | `--images auto\|ocr\|model` | shortcut for `--service images.mode=...`; `ocr` never uses the model and gives reproducible output |
-| `--model NAME` | shortcut for `--service ollama.model=...` |
+| `--provider ollama\|claude_cli` | shortcut for `--service llm.provider=...`: model provider of every use without its own |
+| `--model NAME` | model of the `--provider` provider (else of `services.llm.provider`), e.g. `--provider claude_cli --model opus` |
 | `--report review\|all` | report with only the `[REVIEW]` entries (default) or with every change |
 
 Outputs, next to the PDF or in `-o DIR`:
@@ -142,7 +148,10 @@ Outputs, next to the PDF or in `-o DIR`:
 Run `profile` before converting a new book (it shows the estimated offset and
 the divergent pages), or use `--offset auto`. Converting 5–10 pages takes 1 to
 5 minutes (Docling on the CPU plus the vision model). Ollama serves one request
-at a time: run **one conversion at a time**.
+at a time: run **one conversion at a time**. With `claude_cli`, each call starts
+a `claude` process (a few seconds) and counts against the account's usage
+limits: fine for the translation and `move_boxes`, heavy for every figure of a
+whole book.
 
 ## Architecture
 
@@ -151,7 +160,7 @@ pdf2md/
   cli.py          commands convert | post | profile | glossary | translate | steps | config
   pipeline.py     builds the steps from the config, validates, runs
   config.py       JSON with "extends" and command-line overrides
-  services.py     defaults and validation of the "services" section (Ollama, images, glossary)
+  services.py     defaults and validation of the "services" section (llm, ollama, claude_cli, images, glossary)
   context.py      Context: PDF (pypdf), offset, report, ctx.data, intermediate, services
   document.py     Document: "text" and "pages" views
   report.py       report (.report.txt and .report.jsonl)
@@ -160,7 +169,8 @@ pdf2md/
   headings.py     is_label, is_fake_heading, TABLE_KEYS
   profile.py      profile command
   pdf/            pypdf reading: bookmarks, fonts, text, drawing, offset
-  vision/         ollama (client), ocr (rapidocr), reader (auto|ocr|model), images (pixel measures)
+  llm/            model providers: base (interface, retries), ollama, claude_cli; provider per use
+  vision/         ocr (rapidocr), reader (auto|ocr|model), images (pixel measures)
   engines/        base (contract), markdown (reads a ready .md), docling + docling_export
   steps/pre|process|post|output/   one module per step
   steps/translate/                 translation steps
@@ -249,10 +259,53 @@ end of each item (output steps build the callout).
 
 ### Services
 
-`ctx.ollama` (client with retries, `vision/ollama.py`), `ctx.ocr` (rapidocr
-loaded on first use, cached per image) and `ctx.image_reader` (OCR × model) are
-created on demand from the config's `services` section and shared by the engine
-and the steps.
+`ctx.llm(use)` (model client, `llm/`), `ctx.ocr` (rapidocr loaded on first
+use, cached per image) and `ctx.image_reader` (OCR × model) are created on
+demand from the config's `services` section and shared by the engine and the
+steps.
+
+**Model providers (`llm/`).** Every provider implements one interface
+(`llm/base.py`): `chat(text, images=..., system=..., max_tokens=...,
+temperature=..., seed=..., reasoning_effort=...)`, `describe_image`, `ask`,
+`check` (stops the run early when the provider cannot be used) and
+`cache_name` (translation cache key). Optional arguments a provider does not
+support are ignored, with one warning per run. Retries are common to all.
+
+| Provider | How it calls the model | Supports |
+|---|---|---|
+| `ollama` | `POST {url}/v1/chat/completions` (OpenAI-compatible API); `check` lists `/api/tags` | everything |
+| `claude_cli` | `claude -p --output-format json` per call, prompt on stdin (details below) | text and images; no `temperature`, `seed`, `max_tokens` or `reasoning_effort` |
+
+The provider is chosen **per use** (`services.llm`): `images` (figure
+transcription, `vision/reader.py`), `text` (short questions, `move_boxes`) and
+`translate` (`translate_model`). An empty use takes `services.llm.provider`.
+There is one client per provider, shared by the uses. Example: figures with
+Ollama and the translation with Claude:
+
+```shell
+.\pdf2md.bat translate BOOK.md --service llm.translate=claude_cli --service claude_cli.model=opus
+```
+
+**`claude_cli` calls.** Each call runs in a new empty temporary folder
+(`pdf2md-claude-*`), deleted at the end of the call, also on error or timeout
+(a warning is printed if it cannot be deleted):
+
+- the folder is the working directory, so the project's `CLAUDE.md`/`AGENTS.md`
+  are not loaded into the prompt; `--setting-sources ""` skips the user and
+  project settings (hooks, permissions), `--strict-mcp-config` the MCP servers,
+  `--no-session-persistence` the session files;
+- without images no tool is enabled (`--tools ""`); with images they are saved
+  there as `image_N.png` and only the `Read` tool is enabled, the prompt starting
+  with "Read the image file image_1.png ...";
+- `--system-prompt` is the step's system prompt, or a short "answer only with
+  what is asked" one (never Claude Code's default coding prompt);
+- `--bare` is not used: it would only accept an API key, not the logged-in
+  account.
+
+Without `temperature`/`seed`, the answers vary between runs: the translation
+cache keeps what was accepted, and output comparisons still use `--images ocr`.
+The cache key of `claude_cli` is `claude_cli:<model>`; that of Ollama is the
+bare model name.
 
 ## Configuration
 
@@ -261,7 +314,8 @@ and the steps.
   "extends": "default",
   "offset": "auto",
   "engine": {"name": "docling", "params": {"table_mode": "accurate"}},
-  "services": {"ollama": {"model": "gemma:gen"}, "images": {"mode": "auto"}},
+  "services": {"llm": {"provider": "ollama", "translate": "claude_cli"},
+               "ollama": {"model": "gemma:gen"}, "images": {"mode": "auto"}},
   "report": {"level": "review"},
   "steps": {
     "measure_fonts": {"params": {"threshold": 0.05}},
@@ -293,10 +347,17 @@ without description in `model` mode), `recover_missing_images`,
 
 | Key | Default | Purpose |
 |---|---|---|
+| `llm.provider` | `ollama` | provider of every use without its own: `ollama` or `claude_cli` |
+| `llm.images` / `llm.text` / `llm.translate` | `""` | provider of that use (`""` = `llm.provider`) |
 | `ollama.url` | `http://localhost:11434` | |
 | `ollama.model` | `gemma:gen` | vision/text model |
 | `ollama.retries` | 3 | retries, waiting 5 s and 15 s |
 | `ollama.timeout` / `max_tokens` | 120 / 2500 | |
+| `claude_cli.command` | `claude` | executable on the PATH, or full path (`~/.local/bin` is also searched) |
+| `claude_cli.model` | `sonnet` | alias or full model name (`claude --model`) |
+| `claude_cli.retries` | 2 | retries, waiting 5 s and 15 s |
+| `claude_cli.timeout` | 300 | seconds per call, process start included |
+| `claude_cli.effort` | `""` | `""` = CLI default; `low`, `medium`, `high`, `xhigh` or `max` |
 | `images.mode` | `auto` | `auto`, `ocr` or `model` |
 | `images.min_ocr_letters` | 40 | fewer legible letters = drawing |
 | `images.min_triage_score` | 0.8 | OCR score for a line to count |
@@ -344,7 +405,7 @@ Translation steps (`configs/translate.json`, `translate` command):
 | `split_segments` | post | Markdown → translatable segments; protects inline markup; `pages` |
 | `glossary_lookup` | post | loads the TSV and finds the terms in each segment |
 | `translate_direct` | post | segments made only of terms and numbers, without the model |
-| `translate_model` | post | the rest, in batches, through Ollama; checks and retries; cache |
+| `translate_model` | post | the rest, in batches, through the model (`services.llm.translate`); checks and retries; cache |
 | `check_translation` | post | final check; failure → back to English with `[REVIEW]` |
 | `assemble_translation` | output | puts the markup back; optional side-by-side file |
 
@@ -419,7 +480,7 @@ answers DRAWING; it is told to ignore words cut at the edges.
 | Longest side ≤ `page_number_max_side` (200 px) and the only real PDF text in it is the printed page number | ignored (drawn page number) |
 | Box-frame ornament (below) | ignored |
 | Contains real PDF text (see [Figure reading](#figure-reading---images-autoocrmodel-visionreaderimagereader)) | **never** transcribed: stays as a drawing |
-| Not described by Docling | sent to Ollama |
+| Not described by Docling | sent to the model (`services.llm.images`) |
 | DRAWING, empty, < `services.images.min_transcription` (30 chars) or only fragments | **image saved** (when in doubt, keep) |
 | Real transcription | the text replaces the image in place |
 
@@ -592,11 +653,11 @@ full-page backgrounds and almost textless pages; repeated text that will be
 removed; a suggested command and excerpts for a quick test (one with a box, if
 there is a bracketed bookmark).
 
-### Ollama retries (`vision/ollama.py`)
+### Model retries (`llm/base.py`)
 
-`services.ollama.retries` = 3, waiting 5 s and 15 s, for images
-(`Ollama.describe_image`) and text. Image description done **by Docling**
-(`PictureDescriptionApiOptions`) does not go through it.
+`services.ollama.retries` = 3 and `services.claude_cli.retries` = 2, waiting
+5 s and 15 s, for images (`describe_image`) and text. Image description done
+**by Docling** (`PictureDescriptionApiOptions`) does not go through it.
 
 ### Headings over images (`detect_title_banners`)
 
@@ -671,8 +732,10 @@ Each figure goes through, in order:
    - `ocr`: the model is never used (not even by `move_boxes`). An image with
      text is transcribed by OCR and marked for review. OCR misses accents and
      stylised fonts.
-   - `model`: Docling sends every figure to the model
-     (`do_picture_description` is on only in this mode).
+   - `model`: every figure goes to the model. With the `ollama` provider for
+     the images, Docling sends them (`do_picture_description` is on only in this
+     mode); with another provider, Docling only calls an OpenAI-compatible URL,
+     so its description is off and the image reader sends each figure itself.
 
 ### Text of different columns in one item (`split_jumped_text`)
 
@@ -959,7 +1022,7 @@ All with `unittest`, from the project root. Regression tests need the PDFs in
 
 | Command | Time | What it checks |
 |---|---|---|
-| quick tests (line in [Quick start](#quick-start)) | seconds | config, pipeline validation, Document views, text-under-figure rules, missing and out-of-order warnings, fidelity guards (PDF check on joins, watermark kept out of the report, fake headings and labels), command line and Ollama retries, glossary and translator. Made-up text only: they run in a clean clone |
+| quick tests (line in [Quick start](#quick-start)) | seconds | config, pipeline validation, Document views, text-under-figure rules, missing and out-of-order warnings, fidelity guards (PDF check on joins, watermark kept out of the report, fake headings and labels), command line, model providers (Ollama retries, Claude Code CLI calls with a fake `claude`, provider per use), glossary and translator. Made-up text only: they run in a clean clone |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` on 4 books = `tests/golden/post/` (Markdown and report, byte by byte); disabled steps = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
 | `python -m unittest tests.test_regression_fake_docling` | ~2 min | whole conversion with the `docling` engine over a **fake Docling** (`tests/fake_docling.py`: document built from real PDF pages, images and boxes; fake deterministic OCR and model) = `golden/fake_docling/`. `PDF2MD_FAKE_CASE=0\|1\|2` runs one case. In the venv with the real Docling, each case runs in a subprocess that hides Docling |
@@ -1026,6 +1089,17 @@ outputs, use `--images ocr`. To measure a rule (count a step's changes), use
   and discarding everything not described as a drawing loses illustrations.
 - **Bookmarks first, font size next, relative level last**: bookmarks are the
   most reliable hierarchy; font size covers PDFs without them.
+- **Model provider per use, behind one interface** (`llm/`): figures, short
+  questions and translation have different needs (local and free vs. better
+  translation), so each use picks its provider; the default keeps everything on
+  Ollama, as before.
+- **Claude Code CLI with a temporary PNG and the `Read` tool**, not images in a
+  `stream-json` message: one plain `claude -p` call per question, in an empty
+  temporary folder deleted after the call (no project `CLAUDE.md` in the
+  prompt, no image left behind).
+- **Docling describes figures only with Ollama**: Docling calls an
+  OpenAI-compatible URL directly; with another images provider its description
+  is off and the image reader does the work in `model` mode.
 - **Boxes are only marked; moved only with a split sentence + the model's YES**:
   moving text wrongly taken as a box would scramble reading order silently.
 - **Running header = same height on every page**, not "in the margin": in
@@ -1115,6 +1189,10 @@ files if you are going to change text rules.
 
 **Next:**
 
+- **Image extraction**: use the images embedded in the PDF as the source, instead
+  of Docling's page crops; stop losing illustrations; pre-triage (keep / discard /
+  doubt) that the user can accept automatically or review by hand. Analysis,
+  measurements and steps in [IMAGE_EXTRACTION_PLAN.md](IMAGE_EXTRACTION_PLAN.md).
 - Replace Docling's `&amp;` with `&` outside code (keep `&#124;` in table cells).
 - Keep the compound-word hyphen at a line break ("bem-sucedido") when "x-y"
   appears in the PDF and "xy" never does.
@@ -1138,7 +1216,8 @@ files if you are going to change text rules.
 - Reorder text that flows around figures (by column, then y; same words).
 - Rebuild grid-less and misaligned tables from PDF coordinates, starting from the
   pages flagged by `warn_unrecognized_tables`; never fill missing values.
-- Insert recovered images at their exact position (pypdf y × Docling `prov.bbox`).
+- Insert recovered images at their exact position (pypdf y × Docling `prov.bbox`);
+  part of the image extraction plan.
 - Detect boxes whose title is not the first item.
 - Send ambiguous `[REVIEW]` cases with a short answer to the local model.
 - One more fake-Docling case (Tormenta 20 or Numenera page) to cover
@@ -1157,6 +1236,16 @@ files if you are going to change text rules.
   matched by content (always `proposed`).
 - Send a table as one JSON so a term stays the same inside it.
 - Retry untranslated headings alone, flagged as headings.
+
+**Model providers:**
+
+- `anthropic_api` provider (Anthropic SDK): `temperature` and `max_tokens`
+  honoured and no process start per call; billed on the API, not on the
+  account.
+- Generic OpenAI-compatible provider (LM Studio, vLLM...) from the Ollama
+  client, with `check` optional.
+- Parallel calls for providers that allow them (`claude_cli`, APIs), e.g. the
+  translation batches.
 
 **Small:**
 

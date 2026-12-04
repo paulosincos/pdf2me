@@ -163,12 +163,12 @@ WORDS = {"the": "o", "a": "um", "quiet": "tranquilo", "place": "lugar", "where":
 
 
 class FakeModel:
-    model = "fake"
+    model = cache_name = "fake"
 
     def __init__(self, refuse=()):
         self.calls, self.items, self.refuse = 0, 0, set(refuse)
 
-    def check_model(self):
+    def check(self):
         pass
 
     def chat(self, prompt, **_kw):
@@ -201,7 +201,7 @@ class TestPipeline(unittest.TestCase):
         ctx = Context(pdf_path=None, config=cfg)
         ctx.data["source_name"] = md.name
         ctx.output_md = folder / "book.pt.md"
-        ctx._services["ollama"] = model
+        ctx._services["llm"] = model
         with contextlib.redirect_stdout(io.StringIO()):
             doc = Pipeline(cfg).run(ctx)
         return doc.text, ctx

@@ -31,14 +31,16 @@ class Context:
             self._services["config"] = resolve(self.config)
         return self._services["config"]
 
-    @property
-    def ollama(self):
-        if "ollama" not in self._services:
-            from .vision.ollama import Ollama
-            o = self.services["ollama"]
-            self._services["ollama"] = Ollama(o["url"], o["model"], o["retries"], o["timeout"],
-                                              o["max_tokens"])
-        return self._services["ollama"]
+    def llm(self, role: str):
+        """Model client of a use (``images``, ``text``, ``translate``), one per
+        provider. ``_services["llm"]`` (tests) replaces it for every use."""
+        if "llm" in self._services:
+            return self._services["llm"]
+        from . import llm
+        key = f"llm:{llm.provider_for(self.services, role)}"
+        if key not in self._services:
+            self._services[key] = llm.make(self.services, key[4:])
+        return self._services[key]
 
     @property
     def ocr(self):
@@ -53,7 +55,7 @@ class Context:
             from .vision.reader import ImageReader
             i = self.services["images"]
             self._services["reader"] = ImageReader(
-                i["mode"], self.ollama, self.ocr, self.report,
+                i["mode"], self.llm("images"), self.ocr, self.report,
                 min_ocr_letters=i["min_ocr_letters"], min_triage_score=i["min_triage_score"],
                 min_ocr_agreement=i["min_ocr_agreement"], min_transcription=i["min_transcription"])
         return self._services["reader"]

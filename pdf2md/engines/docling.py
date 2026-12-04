@@ -130,8 +130,12 @@ class DoclingEngine(Engine):
                                              else TableFormerMode.FAST)
         opts.table_structure_options.do_cell_matching = p["do_cell_matching"]
         # only in "model" mode Docling sends every figure to the model; in the other
-        # modes the triage is done by the image reader (OCR first)
-        opts.do_picture_description = ctx.services["images"]["mode"] == "model"
+        # modes the triage is done by the image reader (OCR first). Docling only
+        # calls an OpenAI-compatible URL: with another provider for the images the
+        # image reader sends every figure itself (README.md, "Decisions")
+        from ..llm import provider_for
+        opts.do_picture_description = (ctx.services["images"]["mode"] == "model"
+                                       and provider_for(ctx.services, "images") == "ollama")
         opts.generate_picture_images = True
         opts.generate_page_images = True
         opts.images_scale = p["images_scale"]

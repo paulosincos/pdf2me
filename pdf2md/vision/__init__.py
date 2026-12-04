@@ -1,2 +1,2 @@
-"""Image services: Ollama (vision/text model), OCR (rapidocr) and the image
-reader that decides between them (config section ``services``)."""
+"""Image services: OCR (rapidocr), pixel measures and the image reader that
+decides between OCR and the model (config section ``services.images``)."""

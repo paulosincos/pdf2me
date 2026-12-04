@@ -1,4 +1,4 @@
-"""translate_model - the remaining segments, in batches, by the Ollama model."""
+"""translate_model - the remaining segments, in batches, by the model (services.llm.translate)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from .check_translation import check_params
 class TranslateModel(Step):
     name = "translate_model"
     phase = "post"
-    description = ("Translates the remaining segments with the Ollama model, in batches of the same section, "
+    description = ("Translates the remaining segments with the model, in batches of the same section, "
                    "with the batch glossary; checks each one and retries pointing out the problem.")
     params = {
         "batch_words": 300,
@@ -36,10 +36,10 @@ class TranslateModel(Step):
         segs = [s for s in ctx.data["segments"] if s.protected and s.translation is None]
         if not segs:
             return doc
-        ollama = ctx.ollama
-        ollama.check_model()
+        model = ctx.llm("translate")
+        model.check()
         checks = check_params(ctx)
-        cache = cache_mod.Cache(self._cache_path(ctx, ollama.model))
+        cache = cache_mod.Cache(self._cache_path(ctx, model.cache_name))
         batches = self._batches(segs)
         stats = {"cache": 0, "model": 0, "failed": 0}
         previous = ""
@@ -47,14 +47,14 @@ class TranslateModel(Step):
         for n, batch in enumerate(batches, 1):
             todo = []
             for s in batch:
-                hit = cache.get(self._key(ollama.model, s))
+                hit = cache.get(self._key(model.cache_name, s))
                 if hit is not None and not check(s.protected, hit, s.hits, checks):
                     s.translation, s.status = hit, "cache"
                     stats["cache"] += 1
                 else:
                     todo.append(s)
             if todo:
-                self._translate(ctx, ollama, todo, previous, checks, cache, stats)
+                self._translate(ctx, model, todo, previous, checks, cache, stats)
             done = [s.translation for s in batch if s.translation]
             if done:
                 previous = done[-1][-self.p.context_chars:]
@@ -64,7 +64,7 @@ class TranslateModel(Step):
                 print(f"Translation: batch {n}/{len(batches)}; {stats['model']} by the model, "
                       f"{stats['cache']} from cache, {stats['failed']} refused; "
                       f"~{eta / 60:.0f} min left", flush=True)
-        ctx.report.add(f"model {ollama.model}: {stats['model']} segments translated, "
+        ctx.report.add(f"model {model.cache_name}: {stats['model']} segments translated, "
                        f"{stats['cache']} from cache, {stats['failed']} refused (kept in English)")
         return doc
 
@@ -105,19 +105,19 @@ class TranslateModel(Step):
             out.append(cur)
         return out
 
-    def _call(self, ollama, items, section, previous, glossary, problems=None):
+    def _call(self, model, items, section, previous, glossary, problems=None):
         prompt = build_prompt(items, section, previous, glossary, problems)
-        answer = ollama.chat(prompt, max_tokens=max_tokens_for(items), temperature=self.p.temperature,
+        answer = model.chat(prompt, max_tokens=max_tokens_for(items), temperature=self.p.temperature,
                              seed=self.p.seed, system=SYSTEM,
                              reasoning_effort=self.p.reasoning_effort or None)
         return parse_answer(answer, len(items))
 
-    def _translate(self, ctx, ollama, todo, previous, checks, cache, stats):
+    def _translate(self, ctx, model, todo, previous, checks, cache, stats):
         section = todo[0].section
         try:
-            out = self._call(ollama, [s.protected for s in todo], section, previous,
+            out = self._call(model, [s.protected for s in todo], section, previous,
                              self._glossary(todo))
-        except Exception as error:      # Ollama down/timeout: this batch stays in English
+        except Exception as error:      # model down/timeout: this batch stays in English
             out = None
             ctx.report.review(f"the model did not answer ({error}); {len(todo)} segments kept "
                               f"in English", page=todo[0].page)
@@ -129,7 +129,7 @@ class TranslateModel(Step):
             while problems and tries < self.p.retries:
                 tries += 1
                 try:
-                    one = self._call(ollama, [s.protected], s.section, previous,
+                    one = self._call(model, [s.protected], s.section, previous,
                                      self._glossary([s]), problems if tr is not None else None)
                 except Exception:
                     one = None
@@ -145,4 +145,4 @@ class TranslateModel(Step):
             else:
                 s.translation, s.status = tr, "model"
                 stats["model"] += 1
-                cache.put(self._key(ollama.model, s), tr)
+                cache.put(self._key(model.cache_name, s), tr)

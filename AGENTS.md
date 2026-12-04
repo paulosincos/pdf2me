@@ -77,7 +77,10 @@ Cuidados com o que está fora do git:
   fim de cada comando (máx. ~3 min por comando: rode um caso de teste por vez,
   ex. `PDF2MD_FAKE_CASE=0`).
 - **Ollama** em `http://localhost:11434`, paralelismo 1; modelo usado
-  `gemma:gen` (`ollama list` mostra os outros). Conversões **uma de cada vez**,
+  `gemma:gen` (`ollama list` mostra os outros). O fornecedor do modelo é
+  escolhido por uso em `services.llm` (`ollama` ou `claude_cli`; README,
+  "Services"); o `claude` do usuário fica em `~/.local/bin`, fora do PATH do
+  Git Bash, e cada chamada conta no limite de uso da conta. Conversões **uma de cada vez**,
   senão as requisições entram em fila. As respostas do modelo variam entre
   execuções: para comparar saídas, use `--images ocr`.
 - Conversão real de um trecho de 5–10 páginas leva de 1 a 5 minutos (Docling na
@@ -94,7 +97,7 @@ Cuidados com o que está fora do git:
 1. Ler o `README.md`.
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
    tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text
-   tests.test_out_of_order tests.test_rules tests.test_cli_ollama tests.test_glossary
+   tests.test_out_of_order tests.test_rules tests.test_cli_llm tests.test_glossary
    tests.test_translate`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item do Roadmap do `README.md` que o usuário escolher.

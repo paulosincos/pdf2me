@@ -58,11 +58,11 @@ def agreement(ocr_lines, transcription: str, min_score: float) -> float:
 
 
 class ImageReader:
-    def __init__(self, mode, ollama, ocr, report, *, min_ocr_letters=40, min_triage_score=0.8,
+    def __init__(self, mode, model, ocr, report, *, min_ocr_letters=40, min_triage_score=0.8,
                  min_ocr_agreement=0.5, min_transcription=30):
         if mode not in MODES:
             raise ValueError(f"services.images.mode must be {'/'.join(MODES)}, got {mode!r}")
-        self.mode, self.ollama, self.ocr, self.report = mode, ollama, ocr, report
+        self.mode, self.model, self.ocr, self.report = mode, model, ocr, report
         self.min_ocr_letters, self.min_triage_score = min_ocr_letters, min_triage_score
         self.min_ocr_agreement, self.min_transcription = min_ocr_agreement, min_transcription
 
@@ -74,7 +74,7 @@ class ImageReader:
             if docling_description:
                 return docling_description
             try:
-                answer = self.ollama.describe_image(img, PROMPT_TRIAGE)
+                answer = self.model.describe_image(img, PROMPT_TRIAGE)
                 stats["model queries"] = stats.get("model queries", 0) + 1
                 return answer
             except Exception as error:

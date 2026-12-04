@@ -227,7 +227,7 @@ class FakeOllama:
     def ask(self, prompt, max_tokens=400):
         return "SIM" if len(prompt) % 2 else "NAO"
 
-    def check_model(self):
+    def check(self):
         pass
 
 
@@ -261,7 +261,7 @@ def run_package(pdf, pages, out_dir, offset=2):
     cfg = config.load("default")
     ctx = Context(pdf_path=Path(pdf), config=cfg, offset=offset, output_dir=out_dir, pages=pages,
                   output_md=out_dir / f"{Path(pdf).stem}{suffix}.md")
-    ctx._services.update(ocr=FakeOcr(), ollama=FakeOllama())
+    ctx._services.update(ocr=FakeOcr(), llm=FakeOllama())
     doc = Pipeline(cfg).run(ctx)
     return (doc.text, [e.as_text() for e in ctx.report.entries],
             files_digest(out_dir / f"{Path(pdf).stem}{suffix}_files"))
