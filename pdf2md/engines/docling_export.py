@@ -249,7 +249,7 @@ def _place_missing_images(ctx, st, reader):
                 top.append(content)
             else:
                 tails.setdefault(page, []).append(content)
-                if place:
+                if place and anchors.get(page):       # a page with no text has no other place
                     ctx.report.review(f"PDF p. {page}: image {name} placed at the end of the page "
                                       "(no text next to it to anchor it)")
         if top:
