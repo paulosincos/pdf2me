@@ -115,10 +115,18 @@ class ImageFiles:
         return file
 
     def crop(self, img, page: int, box, digest: str | None = None, why: str = "") -> str:
-        """Docling crop (no original); the same crop repeated is one file."""
+        """Crop of a figure with no original: pdfium render of the area at
+        ``crop_scale`` (Docling's page images paint some soft-masked images
+        over black: Lago Crater section dividers, Savage Worlds p. 16); Docling's
+        crop ``img`` only when the render fails. The same crop repeated is one file."""
         key = ("crop", digest) if digest else None
         if key and key in self.by_key:
             return self.by_key[key]
+        if page and box:
+            try:
+                img = self.images.inv.render(page, box, self.crop_scale)
+            except Exception:                          # noqa: BLE001 - Docling's crop stays
+                pass
         label = page_label(page, self.images.offset) if page else "p000"
         stem = f"{label}-crop-{self._next(label + 'crop'):02d}"
         data, ext, rule = encode_pixels(img, self.fmt, self.quality)
