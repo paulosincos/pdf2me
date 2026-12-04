@@ -129,8 +129,9 @@ class TestInventory(unittest.TestCase):
         pdf.save(self.dir / "r.pdf")
         inv = Inventory(self.dir / "r.pdf", pages=(2, 3))
         self.addCleanup(inv.close)
-        self.assertEqual(inv.page_numbers, [2, 3])
-        self.assertEqual(next(iter(inv.images.values())).pages, [2, 3])
+        self.assertEqual(inv.range, [2, 3])
+        # the whole book is listed: an image repeated outside the range still counts
+        self.assertEqual(next(iter(inv.images.values())).pages, [1, 2, 3, 4])
 
 
 class TestMirrorHelper(unittest.TestCase):

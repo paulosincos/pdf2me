@@ -17,7 +17,8 @@ P = SimpleNamespace(**PARAMS)
 
 def features(**kw):
     base = dict(min_side=400, aspect=1.3, pages=1, contrast=60.0, uniformity=0.4, transparent=0.0,
-                covered_later=0.0, page_share=0.3, box_share=0.3, text_opaque=0, text_cover=0.0)
+                covered_later=0.0, page_share=0.3, box_share=0.3, text_opaque=0, text_cover=0.0,
+                visible_share=1.0)
     base.update(kw)
     return base
 
@@ -34,6 +35,9 @@ class TestRules(unittest.TestCase):
         self.check(("discard", "small"), min_side=40)
         self.check(("doubt", "small cut-out"), min_side=80, transparent=0.4)
         self.check(("discard", "small"), min_side=80, transparent=0.4, pages=3)
+
+    def test_off_the_page(self):
+        self.check(("discard", "off the page"), visible_share=0.05)
 
     def test_repeated_band_plain(self):
         self.check(("discard", "repeated"), pages=3)

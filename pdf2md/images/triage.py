@@ -19,6 +19,8 @@ PARAMS = {
     "min_side_px": 120,           # smaller: logos, icons, ornaments (17 kept x 137 discarded)...
     "small_doubt_min_side": 60,   # ... but a cut-out of 60-119 px with contrast is a doubt (9 x 9)
     "transparent_share": 0.15,    # transparent pixels of a cut-out figure (183 x 63 above it)
+    "min_visible_share": 0.2,     # less of the image on the page: off the page (0 x 10;
+                                  # spreads kept show 0.37-0.40)
     "max_repeat_pages": 3,        # drawn on 3+ pages: frame, band, background (0 x 47)
     "max_aspect": 4,              # longer than 4:1: decorative band (0 x 10)
     "min_contrast": 18,           # gray deviation: paper, tape (0 x 141 below it)
@@ -89,6 +91,7 @@ def measure(inv, iid, thumb_side: int = 96) -> dict:
         "pages": len(image.pages), "uses": len(image.uses),
         "page_share": visible / page_area if page_area else 0,
         "box_share": box_area / page_area if page_area else 0,     # > 1: bleeds off the page
+        "visible_share": visible / box_area if box_area else 0,    # part of the image on the page
         "page_aspect_diff": abs(w / h - page_w / page_h) / (page_w / page_h) if h and page_h else 1,
         "has_mask": image.has_mask, "jpeg": image.is_jpeg,
         "tilted": not orientation(use.matrix)[3],
@@ -148,6 +151,8 @@ def decide(f: dict, p) -> Decision:
                 and f["pages"] < p.max_repeat_pages):
             return Decision("doubt", "small cut-out", f)
         return Decision("discard", "small", f)
+    if f["visible_share"] < p.min_visible_share:
+        return Decision("discard", "off the page", f)
     if f["pages"] >= p.max_repeat_pages:
         return Decision("discard", "repeated", f)
     if f["aspect"] > p.max_aspect:

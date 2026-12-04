@@ -50,7 +50,7 @@ def write_review(images, folder: Path, only_doubt: bool = False, include_decided
             "delete it to write a new one)")
     rows, counts, thumbs = [], {}, {"keep": [], "doubt": []}
     for iid, name in sorted(images.names.items(), key=lambda kv: kv[1]):
-        if iid in images.user and not include_decided:
+        if (iid in images.user and not include_decided) or not images.in_range(iid):
             continue
         decision, reason, _ = images.decision(iid)
         if only_doubt and decision != "doubt":

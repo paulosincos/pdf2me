@@ -98,9 +98,17 @@ class ImageSet:
         u = self.user.get(iid, {})
         return u.get("format", default_format), int(u.get("quality", default_quality))
 
+    def in_range(self, iid) -> bool:
+        """Drawn on a page being converted."""
+        pages = set(self.inv.range)
+        return any(u.page in pages for u in self.inv.images[iid].uses)
+
     def counts(self) -> dict:
+        """{decision: count} of the images drawn on the pages being converted."""
         out = {}
         for iid in self.inv.images:
+            if not self.in_range(iid):
+                continue
             d = self.decision(iid)[0]
             out[d] = out.get(d, 0) + 1
         return out

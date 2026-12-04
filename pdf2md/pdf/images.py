@@ -102,7 +102,9 @@ class PdfImage:
 
 
 class Inventory:
-    """Images of a PDF (or of a page range). Keeps the pdfium document open."""
+    """Images of a PDF. The whole document is always listed (under 1 s per
+    book), so repeated images and names do not depend on the page range;
+    ``range`` holds the pages being converted. Keeps the pdfium document open."""
 
     def __init__(self, path, pages=None, max_depth: int = 15):
         import pypdfium2 as pdfium
@@ -111,7 +113,8 @@ class Inventory:
         self.pdf = pdfium.PdfDocument(self.path)
         n = len(self.pdf)
         first, last = pages or (1, n)
-        self.page_numbers = list(range(max(1, first), min(n, last) + 1))
+        self.page_numbers = list(range(1, n + 1))
+        self.range = list(range(max(1, first), min(n, last) + 1))
         self.images: dict[str, PdfImage] = {}
         self.page_uses: dict[int, list] = {}           # page -> [(image id, Use)] in drawing order
         self.page_size: dict[int, tuple] = {}
