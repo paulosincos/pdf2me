@@ -24,7 +24,7 @@ Markdowns são usados está fora do escopo.
 | `tests/` | Testes; `tests/reference/` e `tests/golden/` são texto de livros, fora do git |
 | `sample_pdfs/` | PDFs de teste (fora do git: direitos autorais); tabela no `README.md`, "Test books" |
 | `pdf2md.bat` | `venv\Scripts\python.exe -m pdf2md` de qualquer pasta |
-| `tools/` | `pdfgrep.py` (busca no texto do PDF), `run_books.sh [pasta]` (converte os livros de referência, um de cada vez), `evaluate_translation.py` (tradução × edição oficial) |
+| `tools/` | `pdfgrep.py` (busca no texto do PDF), `run_books.sh [pasta]` (converte os livros de referência, um de cada vez), `evaluate_translation.py` (tradução × edição oficial), `measure_images.py` (pré-triagem de imagens × triagem manual) |
 | `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
 | `book_outputs/` | Conversões completas e traduções, fora do git |
 
@@ -36,6 +36,12 @@ Cuidados com o que está fora do git:
   `tests/runs/ckpt/`: rodam os passos de novo sem converter.
 - Rodar o comando `glossary` regrava `glossary/glossary.tsv` (ver README,
   "Glossary"): faça uma cópia antes.
+- `<nome>.image-decisions.json` e `<nome>_review/` ao lado de uma conversão
+  guardam a revisão de imagens feita pelo usuário: nunca apagar.
+- A triagem manual de imagens dos seis livros (rótulos) está em
+  `tests/reference/images/labels.csv`; a origem é a pasta do usuário
+  `C:\Users\paulo\Deadlands - Triagem de Imagens\` (não apagar, não varrer em
+  volta).
 
 ## Como o usuário prefere trabalhar
 
@@ -98,6 +104,7 @@ Cuidados com o que está fora do git:
 2. Rodar os testes rápidos (`python -m unittest tests.test_config
    tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text
    tests.test_out_of_order tests.test_rules tests.test_cli_llm tests.test_glossary
-   tests.test_translate`) e a regressão do `post`
+   tests.test_translate tests.test_pdf_images tests.test_image_triage
+   tests.test_image_files`) e a regressão do `post`
    (`tests.test_regression_post`) antes de mudar qualquer coisa.
 3. Pegar o próximo item do Roadmap do `README.md` que o usuário escolher.

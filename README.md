@@ -65,7 +65,7 @@ After `pip install -e .` there is also a `pdf2md` command.
 To check the installation without any PDF (seconds):
 
 ```shell
-.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_llm tests.test_glossary tests.test_translate
+.\venv\Scripts\python.exe -m unittest tests.test_config tests.test_pipeline tests.test_document tests.test_figure_text tests.test_missing_text tests.test_out_of_order tests.test_rules tests.test_cli_llm tests.test_glossary tests.test_translate tests.test_pdf_images tests.test_image_triage tests.test_image_files
 ```
 
 ## Installation
@@ -80,7 +80,13 @@ py -3.12 -m venv venv
 - **Docling**: PDF conversion (layout, text, tables, figures). Tested with
   docling 2.150.1 / docling-core 2.107.0. Only the `docling` engine needs it;
   `post`, `profile` and the quick tests run with pypdf and Pillow only.
-- **pypdf**: bookmarks, text with font and position, embedded images.
+- **pypdf**: bookmarks, text with font and position, soft masks of images.
+- **pypdfium2** (BSD-3/Apache-2.0; installed with Docling's dependencies, but
+  declared here): list, position and pixels of the embedded images, renders of
+  page areas.
+- **jpeglib** (optional, extra `jpeg`; MPL-2.0): with `--image-format preserve`,
+  mirrored/turned JPEGs are turned without new loss; without it they are saved
+  as WebP lossless.
 - **rapidocr + onnxruntime** (optional): OCR of figures. Without them only the
   OCR is off.
 - **Ollama** at `http://localhost:11434` with a vision model (default
@@ -109,6 +115,11 @@ pdf2md.bat post "book.md" --pdf "book.pdf" --offset 2
 # PDF survey (seconds, pypdf only): bookmarks, offset, fonts, images, repeated lines
 pdf2md.bat profile "book.pdf" [--save [DIR]]
 
+# images: review folder before converting (seconds, no Docling) ...
+pdf2md.bat images review "book.pdf" -o out --offset 2 [--only-doubt] [--all]
+# ... and redo the image files of a conversion without touching the text
+pdf2md.bat images extract "book.pdf" "out\book.md" [--only p047-01 ...] [--image-format preserve] [--dry-run]
+
 # steps, parameters, engines and services; final config
 pdf2md.bat steps
 pdf2md.bat config --config configs\example.json
@@ -133,11 +144,22 @@ pdf2md.bat translate "book.md" [--pages 10-20] [--side-by-side]
 | `--provider ollama\|claude_cli` | shortcut for `--service llm.provider=...`: model provider of every use without its own |
 | `--model NAME` | model of the `--provider` provider (else of `services.llm.provider`), e.g. `--provider claude_cli --model opus` |
 | `--report review\|all` | report with only the `[REVIEW]` entries (default) or with every change |
+| `--image-review auto\|manual\|doubt` | `auto` (default): accept the image pre-triage; `manual`/`doubt`: write the review folder (all images / only the doubtful ones) and stop; the same command run again applies it. See [Images](#images-collect_images-handle_figures-export) |
+| `--image-format webp\|preserve` | `webp` (default): WebP q92, lossless transparency; `preserve`: no new loss (original JPEG bytes, else WebP lossless) |
+| `--webp-quality N` | quality of `webp` (default 92) |
 
 Outputs, next to the PDF or in `-o DIR`:
 
 - `<name>.md`: the Markdown, with `` `📄 Pág. X` `` (printed page) before each page.
-- `<name>_files/`: illustrations (`figure_NNN.png`, `page_NNN.png`).
+- `<name>_files/`: illustrations, named by printed page (`p047-01.webp`,
+  `p047-01_labels.webp`, `p047-crop-01.webp`, `p047-page.webp`; see
+  [Images](#images-collect_images-handle_figures-export)).
+- `<name>.image-manifest.json`: every image file and how to make it again
+  (used by `pdf2md images extract`).
+- `<name>.image-decisions.json`: the user's image decisions (review folder,
+  format of one image); reused by every reconversion. Never deleted by the tool.
+- `<name>_review/`: only after `pdf2md images review` or `--image-review
+  manual|doubt`.
 - `<name>.report.txt`: by default only the `[REVIEW]` entries (uncertain
   decisions worth checking in the PDF), with a first `#` line saying how many
   automatic changes were omitted. With `--report all`, every change.
@@ -239,13 +261,14 @@ end of each item (output steps build the callout).
 
 - **`docling`** (`engines/docling.py`): `load` converts the PDF (TableFormer
   `accurate`, figure and page images at scale 2) and creates the `DoclingState`
-  in `ctx.intermediate`. `export` (`engines/docling_export.py`) exports the
-  **whole** document at once, puts each transcription in place of its image,
-  maps blocks to pages and, page by page, appends embedded images Docling did
-  not detect (`recover_missing_images`) and rescues almost empty pages through
-  the image reader (`rescue_empty_pages`). These two live in the engine because
-  image numbering follows that interleaved order. When the page breaks do not
-  match the pages (`per_page_on_mismatch`), each page is exported separately.
+  in `ctx.intermediate`. `export` (`engines/docling_export.py`) places the
+  embedded images Docling did not detect (`recover_missing_images`; a temporary
+  token in the text of the anchor item marks the place), exports the **whole**
+  document at once, puts each transcription in place of its image, maps blocks
+  to pages, rescues almost empty pages through the image reader
+  (`rescue_empty_pages`) and writes the image manifest. When the page breaks do
+  not match the pages (`per_page_on_mismatch`), each page is exported
+  separately.
 - **Checkpoint**: `--engine-set checkpoint_out=true` saves the
   `DoclingDocument` right after conversion (`<name>.docling.json`);
   `--engine-set checkpoint_in=FILE.docling.json` reads it instead of
@@ -373,7 +396,7 @@ without description in `model` mode), `recover_missing_images`,
 | `detect_repeated_lines` | pre | finds watermarks and running headers |
 | `detect_side_tabs` | pre | finds rotated side tabs |
 | `read_pdf_text` | pre | running PDF text (check for joins and warnings) |
-| `read_embedded_images` | process | embedded images: clean originals and the ones Docling missed |
+| `collect_images` | process | images embedded in the PDF: inventory, pre-triage (keep / discard / doubt), the user's decisions, names |
 | `split_jumped_text` | process | splits a Docling item that merged blocks of different columns |
 | `detect_title_banners` | process | headings drawn over images; real text covered by a figure (re-inserted or recovered) |
 | `handle_figures` | process | each figure: heading, ornament, page number, drawing or transcription |
@@ -482,15 +505,13 @@ answers DRAWING; it is told to ignore words cut at the edges.
 | Contains real PDF text (see [Figure reading](#figure-reading---images-autoocrmodel-visionreaderimagereader)) | **never** transcribed: stays as a drawing |
 | Not described by Docling | sent to the model (`services.llm.images`) |
 | DRAWING, empty, < `services.images.min_transcription` (30 chars) or only fragments | **image saved** (when in doubt, keep) |
-| Real transcription | the text replaces the image in place |
+| Real transcription | the text replaces the image in place; a kept embedded image under the figure stays, above the text |
 
 - "Only fragments": < 5 words, or > 50% of words with ≤ 3 letters, or lines
   averaging < 12 characters (ends of text flowing around the illustration).
-- The same image in ≥ `repeat_ornament` (4) figures → one file only.
-- **Swap for the PDF original** (`match_embedded`): if an embedded image on the
-  same page has a similar aspect ratio (±12%) **and** visual similarity ≥
-  `embedded_min_similarity` (0.45; correlation of 24×24 grey thumbnails), the
-  clean original (with transparency) is saved instead of the crop.
+- **The file of a drawing** comes from the embedded image under the figure
+  (see [Images](#images-collect_images-handle_figures-export)); the Docling crop
+  only when there is none. The same crop repeated → one file.
 - Docling's description is removed from the figure (otherwise "DRAWING" shows up
   in the output); export uses `include_annotations=False`.
 - **Box-frame ornaments** (`frame_ornament`): a figure is dropped when its
@@ -499,30 +520,116 @@ answers DRAWING; it is told to ignore words cut at the edges.
   and OCR reads ≤ `frame_ornament_max_letters` (2) letters. Without a background
   box or without OCR, nothing is decided (the image stays).
 
-### Embedded images (`read_embedded_images`)
+### Images (`collect_images`, `handle_figures`, export)
 
-Used to swap crops for the original and to recover illustrations Docling did not
-detect. Position of each image: pypdf `Do` commands, in drawing order (used only
-if the count matches `page.images`).
+The image embedded in the PDF is the source; Docling says where it goes. Code:
+`pdf/images.py` (inventory), `images/` (pre-triage, review, files, command).
 
-Discarded (not content):
+**Inventory** (`pdf/images.Inventory`, pypdfium2): one record per distinct image
+stream (id = md5 of the raw stream bytes), with every place it is drawn (page,
+box, matrix, drawing order); forms are read recursively and their matrices
+composed. The whole PDF is always listed (under 1 s per book), so repeats and
+names do not depend on `--pages`. Pixels are the stored ones, never resampled:
+pdfium decodes them (pdfium's own render resamples, 4109×2752 → 4109×3118), the
+alpha comes from the `/SMask` read with pypdf (Flate, JPEG or 1/16-bit), and the
+orientation of the first use is applied by exact transposition (mirror, 90°
+turns; checked against the pdfium render of the page). An image tilted by
+another angle stays upright.
 
-| Rule | Catches |
+**Pre-triage** (`images/triage.py`): `keep`, `discard` or `doubt`, with the
+reason; the first rule that applies wins. Thresholds measured on the hand triage
+of six books (841 images, 450 kept; `tools/measure_images.py`):
+
+| Rule (parameter) | Decision | Kept × discarded caught |
+|---|---|---|
+| shortest side < 120 px (`min_side_px`) | discard "small"; **doubt** if 60–119 px, cut-out (≥ 15% transparent), with contrast and on < 3 pages | 17 × 137 (doubt: 9 × 9) |
+| < 20% of the image on the page (`min_visible_share`) | discard "off the page" | 0 × 10 |
+| on ≥ 3 pages (`max_repeat_pages`) | discard "repeated" | 0 × 47 |
+| longer than 4:1 (`max_aspect`) | discard "band" | 0 × 10 |
+| grey deviation < 18 (`min_contrast`) | discard "low contrast" | 0 × 141 |
+| ≥ 95% of the pixels with the median grey (`max_uniformity`) | discard "uniform" | 0 × 137 |
+| ≥ 80% covered by images drawn later (`covered_share`) | discard if full page, else **doubt** (montage base?) | 2 × 45 |
+| ≥ 30 characters of PDF text over **opaque** pixels (`min_text_opaque`): | | |
+| — box ≥ 1.5 pages (`spread_box_share`) | keep "spread" | 2 × 0 |
+| — full page (`full_page_share` 0.95) | discard "page background" | |
+| — text runs cover ≥ 12% of the box (`box_paper_text_cover`) | discard "box paper" (keep if cut-out) | maps ≤ 0.07, box papers 0.15–0.38 |
+| — else | keep "labels": a render with the text is linked | |
+| otherwise | keep "illustration" | |
+
+Text around a cut-out figure does not count (it falls on transparent pixels): the
+old rule ("text in the box") lost 59 cut-outs. Result on the six books: **442 of
+the 450 kept images found (98.2%; the old step found 77%), precision of `keep`
+95.8%**; the 8 losses are small publisher logos. The rules were found on these
+same books: the new books (Players Introduction, Lago Crater) are checked as
+they get labelled.
+
+**Review** (`--image-review`, `images/review.py`): `auto` (default) accepts the
+pre-triage; `doubt` images are kept and listed as `[REVIEW]`. `pdf2md images
+review` (or `convert --image-review manual|doubt`, which then stops before
+Docling) writes `<name>_review/`: `keep/`, `doubt/`, `discard/<reason>/` with a
+preview named after the image, `_manifest.csv` (the `note` column may be filled
+in) and contact sheets `_sheet_keep_NN.jpg`. The user deletes junk or moves
+files between the folders, **never renaming them**; the next conversion (or
+`images extract`) reads the folder: under `keep/` or `doubt/` = kept, under
+`discard/` or deleted = discarded. The decisions go to
+`<name>.image-decisions.json`, keyed by image id, and are reused by every
+reconversion; `images review` then lists only new images (`--all`: all). An
+unchanged folder gives the pre-triage. A folder that exists is never rewritten.
+
+**In the text** (`handle_figures.match_image`, `docling_export`):
+
+1. Docling figure × embedded image **by overlap of the boxes** on the page: a
+   candidate covers ≥ 50% of the figure or has ≥ 50% of its visible box inside
+   it (`match_min_cover`). Orientation and badly cut crops no longer matter.
+2. Two or more candidates mostly inside the figure (`montage_piece_cover` 0.8)
+   and none filling it alone (`montage_single_cover` 0.85): **montage**, a
+   render of the figure area is linked and the pieces are saved unlinked.
+3. One image: the original; reason `labels` → render of the image area with the
+   PDF text, the clean original saved unlinked; `spread` → render of the part
+   on the page (`p047-01_page`).
+4. No candidate: the crop, a pdfium render of the figure box at `crop_scale`
+   (Docling's page images paint some soft-masked images over black), with the
+   reason in the manifest ("only discarded
+   images under it (low contrast, uniform)", "no embedded image under it
+   (vector art or text)").
+5. A second Docling figure over an image already placed on the page (Docling
+   split one illustration) is dropped.
+6. A figure transcribed by the image reader keeps the kept image under it,
+   above the text (a map whose labels OCR reads is not lost).
+7. Kept images with no Docling figure (and not inside a figure in the output)
+   go through the image reader (text → transcription) and are placed **after
+   the nearest text item above them in the same column**; at the top of a column,
+   after the last item before it; paragraphs that continue (no final
+   punctuation) are passed, so `join_split_paragraphs` is not blocked. Nothing
+   in the column: end of the page + `[REVIEW]`; top of the page: start of the
+   page block.
+
+Only image links and their place change the Markdown; the text stays identical
+(checked by `tests.test_regression_fake_docling`).
+
+**Files** (`images/files.py`, `images/encode.py`): one file per distinct image,
+linked as many times as it appears; named by the printed page of the first use
+and the drawing order (`p047-01`; pages before page 1: `p000a`, `p000b`), stable
+between conversions and the same names as the review folder. Renders:
+`p047-01_labels`, `p047-01_page`, `p047-montage-01` (scale `render_scale` 3);
+crops `p047-crop-01`; rescued page `p047-page`. Format (`image_format`):
+
+| `image_format` | Rule |
 |---|---|
-| Repeated on 3+ pages | bands, frames |
-| Shortest side < 120 px | ornaments |
-| Page aspect ratio and width > 1000 px | full-page background |
-| Aspect ratio > 4:1 | decorative strips |
-| Contrast (grey deviation) < 18 | tape, plain paper |
-| ≥ 100 chars of text in the central area (15% margin removed) | box background paper |
-| Uniformity ≥ 0.95 (pixels with the same grey ±14) | box shadows, tape |
-| ≥ 80% covered by an image drawn later | background layers |
-| Covers ≥ 100% of the page (bleed) and uniformity ≥ 0.45 | leather/frame page background |
-| Covers ≥ 60% of the page and ≥ 30 chars of text in the central area | page background with text |
+| `webp` (default) | WebP with loss, `webp_quality` 92, alpha without loss; one extension |
+| `preserve` | JPEG with no mask drawn as stored: the original bytes (`.jpg`); mirrored/turned: DCT blocks moved without decoding (jpeglib), checked against the decoded image; everything else, renders, crops: WebP lossless |
 
-Recovered = what is left, not used in a swap and whose centre does not fall
-inside a figure Docling already captured. They also go through model triage and
-are placed at the **end of the page block** (pypdf gives no position in the text).
+Lossless keeps the JPEG noise exactly: 6–18× the JPEG. A per-image choice (`images extract --only
+NAME --image-format ...`) goes to the decisions file.
+
+**Manifest** `<name>.image-manifest.json`: per file the kind (original, labels,
+page, montage, crop), image id, page, box, scale, format, rule, whether it is
+linked, decision and reason. **`pdf2md images extract`** redoes every file (or
+only `--only` names) from it, without Docling and without touching the text:
+only the links of renamed files change (`.webp` ↔ `.jpg`), the Markdown is
+checked to be otherwise identical and kept as `.bak`; crops are redone as a
+render of Docling's box at `crop_scale` (2). Conversions without a manifest are
+not handled (Roadmap).
 
 ### Floating boxes (`mark_boxes`, `box_callouts`)
 
@@ -1004,6 +1111,10 @@ PDFs in `sample_pdfs/` (outside git).
 | Deadlands - Livro de Regras (SWADE) | 2 | 524, 27 bracketed | 9–16 | 4 boxes, background layers, full-page illustration |
 | Deadlands - Compêndio (SWADE) | 2 | 230, 4 levels | — (`post` only) | headings |
 | Deadlands - Hell on the High Plains | 2 | 79, 2 levels | 9–16, 17–40 | shallow bookmarks + font, figure missed by Docling, assembled chapter header, page without items |
+| Deadlands - The Abominable - Northwest | 2 | — | whole book | image triage: cut-out figures with text around, mirrored images, labelled maps |
+| Deadlands - Horror at Headstone Hill | 2 | — | whole book | image triage: handouts, maps turned on the page |
+| Deadlands HHH Players Introduction | 0 | none | whole book (8 p.) | images: 22 of 50 drawn mirrored/turned, tilted photos, maps |
+| Crônicas do Lago Crater | 1 | — | whole book | images: validation only (not used to tune the rules) |
 | Tormenta 20 - Jogo do Ano | 6 | none | 18–28, 145–152, 286–294 | font-only mode, chapter openings, Docling tables, false box |
 | Numenera - Descoberta | 1 | 1396, 6 levels (Parts) | 22–30, 94–101, 222–230, 273–278 | Parts in `#`, creatures with level in the heading, tables, misaligned table |
 | (Eng) SWADE | 1 | 735, 5 levels | whole book | glossary pair; fewer Docling page breaks than pages |
@@ -1023,6 +1134,8 @@ All with `unittest`, from the project root. Regression tests need the PDFs in
 | Command | Time | What it checks |
 |---|---|---|
 | quick tests (line in [Quick start](#quick-start)) | seconds | config, pipeline validation, Document views, text-under-figure rules, missing and out-of-order warnings, fidelity guards (PDF check on joins, watermark kept out of the report, fake headings and labels), command line, model providers (Ollama retries, Claude Code CLI calls with a fake `claude`, provider per use), glossary and translator. Made-up text only: they run in a clean clone |
+| `python -m unittest tests.test_pdf_images tests.test_image_triage tests.test_image_files` | seconds | image inventory on synthetic PDFs (`tests/synthetic_pdf.py`: orientation checked against the render, soft mask, forms, repeats), pre-triage rules, formats (JPEG kept or turned without decoding), names, review folder, placement anchors, `images extract` |
+| `python tools/measure_images.py measure [--losses]` | ~5 s | pre-triage × the hand triage in `tests/reference/images/labels.csv` (outside git; `import-labels` makes it): found, precision, losses by rule, per book; `features FILE.csv` dumps the measures to study a rule |
 | `python -m unittest tests.test_regression_post` | ~3 min | `post` on 4 books = `tests/golden/post/` (Markdown and report, byte by byte); disabled steps = `golden/options/` |
 | `python -m unittest tests.test_regression_profile` | ~30 s | `profile` = `golden/profile/` |
 | `python -m unittest tests.test_regression_fake_docling` | ~2 min | whole conversion with the `docling` engine over a **fake Docling** (`tests/fake_docling.py`: document built from real PDF pages, images and boxes; fake deterministic OCR and model) = `golden/fake_docling/`. `PDF2MD_FAKE_CASE=0\|1\|2` runs one case. In the venv with the real Docling, each case runs in a subprocess that hides Docling |
@@ -1053,8 +1166,18 @@ outputs, use `--images ocr`. To measure a rule (count a step's changes), use
 
 ## Known limitations
 
-- Images recovered straight from the PDF go to the end of the page block, not to
-  their exact position.
+- Recovered images are placed after the nearest text above them; when the text
+  flows around them, the place is approximate (within the column).
+- Small publisher logos (< 120 px) are discarded (reviewable in the review
+  folder); vector art has no embedded image and stays a crop (render of the
+  figure box).
+- A repeated ornament that Docling takes for a figure (the skull at the end of
+  the Compêndio/Livro de Regras chapters, ink stains) is linked as a crop: its
+  embedded images are discarded as repeated, but the figure stays.
+- Gamebook section numbers drawn over a divider image (Lago Crater) end up
+  inside a Docling figure: the number is only in the crop, not in the text.
+- Handouts (text over paper, Horror 123) whose text covers more than 12% of the
+  image are taken for box paper and discarded (reviewable).
 - Boxes that do not start with their title are not detected (cost of the
   conservative rule).
 - Boxes stay where Docling read them; they are moved only when they split a
@@ -1127,6 +1250,27 @@ outputs, use `--images ocr`. To measure a rule (count a step's changes), use
   until real cases show how to fix them safely. `warn_out_of_order` runs after
   `move_boxes` so it does not flag sentences already rejoined.
 - **Image folder `<name>_files`** (Obsidian's convention), one per output file.
+- **The PDF image is the source, Docling only places it**: Docling crops the
+  rendered page (text, frames, cut figures); the embedded image is clean. The
+  crop is the last resort, with its reason.
+- **pypdfium2 for the images, not PyMuPDF**: PyMuPDF works as well but is
+  AGPL/commercial; pypdfium2 is BSD/Apache and lists a whole book in under
+  1 s. Its own image render resamples, so pixels are decoded as stored and the
+  mask comes from pypdf.
+- **Pre-triage with three answers, `auto` by default**: an extra image costs a
+  click in the review, a lost one may never be noticed; `doubt` is kept and
+  listed. The review folder is optional (`--image-review manual|doubt`); its
+  decisions are stored by image id next to the output, outside git.
+- **Image names by printed page** (`p047-01`): stable between conversions and
+  traceable to the book; renaming is the vault's job.
+- **Images format `webp` by default, `preserve` as an option**: WebP q92 with
+  lossless alpha is small and fits most uses; `preserve` adds no new loss
+  (original JPEG bytes, JPEG turned without decoding, else WebP lossless) at
+  6–18× the size for masked JPEGs. WebP q92 over a JPEG is a second lossy
+  generation, accepted for the default.
+- **Labelled maps and montages: the render is linked**, the clean original or
+  the pieces are saved unlinked (listed in the manifest).
+- **Pages printed sideways stay as on the page** (not turned to read).
 - **One glossary, as TSV, regenerated on every run**: easy to edit by hand;
   automatic rows are regenerated so a wrong pair from an old run does not stay
   forever; manual rows never change. Inclusive language has no rule of its own:
@@ -1189,10 +1333,22 @@ files if you are going to change text rules.
 
 **Next:**
 
-- **Image extraction**: use the images embedded in the PDF as the source, instead
-  of Docling's page crops; stop losing illustrations; pre-triage (keep / discard /
-  doubt) that the user can accept automatically or review by hand. Analysis,
-  measurements and steps in [IMAGE_EXTRACTION_PLAN.md](IMAGE_EXTRACTION_PLAN.md).
+- **Images of the conversions made before the manifest** (`figure_NNN.png`,
+  `book_outputs/2026-11-29/`, corrected by hand): match each file to a PDF image
+  by the page marker before the link and visual similarity, rename it, relink,
+  write the manifest; `[REVIEW]` what does not match; `--dry-run` first. Then
+  `images extract` works on them.
+- Label Players Introduction and Lago Crater with the review folder and
+  re-measure the pre-triage on them (books not used to find the rules); check
+  one book of another publisher (Tormenta 20, Numenera).
+- Recover the real PDF text of a figure whose text is only a short number
+  (Lago Crater section numbers "47" over a divider image) as a heading, and
+  measure on the gamebook before turning it on.
+- Drop a figure whose only embedded images are discarded as `repeated` (skull
+  ornament, ink stains): measure on the six books that no kept drawing has this
+  pattern first.
+- Handouts (text over a paper image) told apart from box paper: today both are
+  "text over opaque pixels"; a render of the area would keep them.
 - Replace Docling's `&amp;` with `&` outside code (keep `&#124;` in table cells).
 - Keep the compound-word hyphen at a line break ("bem-sucedido") when "x-y"
   appears in the PDF and "xy" never does.
@@ -1216,8 +1372,6 @@ files if you are going to change text rules.
 - Reorder text that flows around figures (by column, then y; same words).
 - Rebuild grid-less and misaligned tables from PDF coordinates, starting from the
   pages flagged by `warn_unrecognized_tables`; never fill missing values.
-- Insert recovered images at their exact position (pypdf y × Docling `prov.bbox`);
-  part of the image extraction plan.
 - Detect boxes whose title is not the first item.
 - Send ambiguous `[REVIEW]` cases with a short answer to the local model.
 - One more fake-Docling case (Tormenta 20 or Numenera page) to cover
