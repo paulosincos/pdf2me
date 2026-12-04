@@ -184,6 +184,27 @@ class TestAnchor(unittest.TestCase):
         self.assertEqual(anchor_for(items, (50, 400, 250, 550)), (None, "page top"))
 
 
+class TestExtractCommand(Base):
+    def test_format_change_relinks_only_the_images(self):
+        from pdf2md.images.command import extract
+        inv = self.inventory(lambda pdf: pdf.page().draw(pdf.image(picture(), jpeg=True),
+                                                         (64, 0, 0, 48, 10, 10)), "book.pdf")
+        out = self.dir / "book.md"
+        files = ImageFiles(ImageSet(inv, 0), self.dir / "book_files", out)
+        file = files.original(next(iter(inv.images)))
+        files.write_manifest()
+        text = f"Some text.\n\n![Image](book_files/{file})\n\nMore text.\n"
+        out.write_text(text, encoding="utf-8")
+        inv.close()
+        self.assertEqual(extract(self.dir / "book.pdf", out, fmt="preserve"), 0)
+        new = out.read_text(encoding="utf-8")
+        self.assertEqual(new, text.replace(".webp", ".jpg"))
+        self.assertTrue((self.dir / "book_files" / "p001-01.jpg").is_file())
+        self.assertFalse((self.dir / "book_files" / "p001-01.webp").exists())
+        self.assertEqual((self.dir / "book.md.bak").read_text(encoding="utf-8"), text)
+        self.assertEqual(extract(self.dir / "book.pdf", out, only=["nope"]), 2)
+
+
 class TestRelink(unittest.TestCase):
     def test_only_links_change(self):
         md = "Text (x_files/p001-01.webp).\n\n![Image](x_files/p001-01.webp)\n\n![I](x_files/p002-01.webp)"
