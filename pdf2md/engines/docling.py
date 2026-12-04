@@ -27,8 +27,9 @@ class DoclingState:
     image_dir: Path                            # <output stem>_files
     transcriptions: dict = field(default_factory=dict)   # placeholder uri -> Markdown
     stats: dict = field(default_factory=dict)            # printed figure counters
-    counter: int = 0                           # figure_NNN numbering
-    embedded: dict = field(default_factory=dict)         # pdf page -> [embedded image info]
+    images: Any = None                         # ImageSet (collect_images)
+    image_files: Any = None                    # ImageFiles: files written + manifest
+    images_used: set = field(default_factory=set)        # (image id, page) already in the output
     banners: dict = field(default_factory=dict)          # figure index -> (level, title)
     recovered_text: dict = field(default_factory=dict)   # figure index -> real PDF text
     _figures: list | None = None

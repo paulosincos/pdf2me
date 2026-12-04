@@ -3,6 +3,8 @@
     python -m pdf2md convert BOOK.pdf [-o DIR] [--pages A-B] [options]
     python -m pdf2md post BOOK.md --pdf BOOK.pdf [-o OUT.md] [options]
     python -m pdf2md profile BOOK.pdf [--save]
+    python -m pdf2md images review BOOK.pdf [-o DIR] [--only-doubt]   # review folder, no Docling
+    python -m pdf2md images extract BOOK.pdf OUT.md [--only NAME ...] [--image-format F]
     python -m pdf2md steps                  # steps, parameters and defaults
     python -m pdf2md config [options]       # final config, as JSON
 
@@ -17,6 +19,9 @@ Options shared by convert/post/config:
     --provider ollama|claude_cli  shortcut for --service llm.provider=... (every use without its own)
     --model NAME             model of the provider of --provider (else of services.llm.provider)
     --report review|all      report verbosity (default: config "report.level", else review)
+
+Images (convert): --image-review auto|manual|doubt, --image-format webp|preserve,
+--webp-quality N (shortcuts for --set collect_images.PARAM=VALUE; README.md, "Images").
 """
 
 from __future__ import annotations
@@ -57,6 +62,10 @@ def build_parser():
     c.add_argument("pdf", type=Path)
     c.add_argument("-o", "--output-dir", type=Path)
     c.add_argument("--pages", help="PDF page range, e.g. 20-45")
+    c.add_argument("--image-review", choices=("auto", "manual", "doubt"),
+                   help="auto: accept the pre-triage; manual/doubt: write the review folder and stop")
+    c.add_argument("--image-format", choices=("webp", "preserve"))
+    c.add_argument("--webp-quality", type=int)
     _common(c)
     p = sub.add_parser("post", help="only post-processes an already converted Markdown")
     p.add_argument("markdown", type=Path)
@@ -82,6 +91,22 @@ def build_parser():
     t.add_argument("--no-cache", action="store_true")
     t.add_argument("--side-by-side", action="store_true", help="also writes <name>.side-by-side.md")
     _common(t, config="translate")
+    im = sub.add_parser("images", help="image review folder and images-only re-extraction")
+    isub = im.add_subparsers(dest="images_command", required=True)
+    r = isub.add_parser("review", help="writes the review folder of the images (no Docling)")
+    r.add_argument("pdf", type=Path)
+    r.add_argument("-o", "--output-dir", type=Path)
+    r.add_argument("--pages", help="PDF page range, e.g. 20-45")
+    r.add_argument("--only-doubt", action="store_true", help="only the images in doubt")
+    r.add_argument("--all", action="store_true", help="also the images already decided")
+    _common(r)
+    x = isub.add_parser("extract", help="redoes the image files of a conversion (text untouched)")
+    x.add_argument("pdf", type=Path)
+    x.add_argument("markdown", type=Path)
+    x.add_argument("--only", nargs="+", metavar="NAME", help="image names, e.g. p047-01")
+    x.add_argument("--image-format", choices=("webp", "preserve"))
+    x.add_argument("--webp-quality", type=int)
+    x.add_argument("--dry-run", action="store_true")
     sub.add_parser("steps", help="lists the steps and their parameters")
     k = sub.add_parser("config", help="prints the final config (with extends and overrides)")
     _common(k)
@@ -103,6 +128,11 @@ def _parse_pairs(items, what):
 
 def _load_config(args, engine=None, engine_params=None):
     cfg = config_mod.load(args.config)
+    for flag, param in (("image_review", "review"), ("image_format", "image_format"),
+                        ("webp_quality", "webp_quality")):
+        value = getattr(args, flag, None)
+        if value is not None:
+            args.set = list(args.set) + [f"collect_images.{param}={json.dumps(value)}"]
     services = list(args.service)
     if args.images:
         services.append(f"images.mode={args.images}")
@@ -189,6 +219,42 @@ def _run(cfg, ctx, out_md: Path) -> int:
     return 0
 
 
+def _parse_pages(text):
+    if not text:
+        return None
+    a, _, b = text.partition("-")
+    return (int(a), int(b or a))
+
+
+def _step_param(cfg, step, key, default=None):
+    from .pipeline import Pipeline  # noqa: F401  (registers the steps)
+    for item in cfg.get("steps", []):
+        if item.get("name") == step:
+            return item.get("params", {}).get(key, REGISTRY[step].params.get(key, default))
+    return default
+
+
+def cmd_images(args) -> int:
+    from .images import command
+    from .images.catalog import triage_params_of
+    from .pipeline import Pipeline  # noqa: F401  (registers the steps)
+    pdf = args.pdf.resolve()
+    if not pdf.is_file():
+        raise FileNotFoundError(f"PDF not found: {pdf}")
+    if args.images_command == "review":
+        cfg = _load_config(args)
+        pages = _parse_pages(args.pages)
+        out_dir = (args.output_dir or pdf.parent).resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        params = {k: _step_param(cfg, "collect_images", k) for k in REGISTRY["collect_images"].params}
+        from types import SimpleNamespace
+        return command.review(pdf, command.output_md_for(pdf, out_dir, pages), pages, _offset(cfg, pdf),
+                              args.only_doubt, args.all, triage_params_of(SimpleNamespace(**params)))
+    md = args.markdown.resolve()
+    return command.extract(pdf, md, only=args.only, fmt=args.image_format, quality=args.webp_quality,
+                           dry_run=args.dry_run)
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -196,6 +262,8 @@ def main(argv=None) -> int:
     try:
         if args.command == "steps":
             return cmd_steps()
+        if args.command == "images":
+            return cmd_images(args)
         if args.command == "profile":
             from .profile import profile
             pdf = args.pdf.resolve()
@@ -256,12 +324,24 @@ def main(argv=None) -> int:
             pdf = args.pdf.resolve()
             if not pdf.is_file():
                 raise FileNotFoundError(f"PDF not found: {pdf}")
-            pages = None
-            if args.pages:
-                a, _, b = args.pages.partition("-")
-                pages = (int(a), int(b or a))
+            pages = _parse_pages(args.pages)
             out_dir = (args.output_dir or pdf.parent).resolve()
             out_dir.mkdir(parents=True, exist_ok=True)
+            review_mode = _step_param(cfg, "collect_images", "review", "auto")
+            if review_mode in ("manual", "doubt") and cfg["engine"].get("name") == "docling":
+                from .images import command
+                from .images.catalog import paths_for
+                out_md = command.output_md_for(pdf, out_dir, pages)
+                if not paths_for(out_md)["review"].exists():
+                    from types import SimpleNamespace
+                    from .images.catalog import triage_params_of
+                    from .pipeline import Pipeline  # noqa: F401
+                    params = {k: _step_param(cfg, "collect_images", k)
+                              for k in REGISTRY["collect_images"].params}
+                    code = command.review(pdf, out_md, pages, _offset(cfg, pdf), review_mode == "doubt",
+                                          False, triage_params_of(SimpleNamespace(**params)))
+                    print("Conversion stopped: review the images, then run the same command again.")
+                    return code
             ctx = Context(pdf_path=pdf, config=cfg, offset=_offset(cfg, pdf), output_dir=out_dir,
                           pages=pages)
             mode = ctx.services["images"]["mode"]

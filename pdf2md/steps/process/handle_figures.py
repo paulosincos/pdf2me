@@ -6,10 +6,13 @@ place of the image). When in doubt the image is kept. README.md,
 - ornaments: smaller than ``min_side_px`` or ``min_page_area`` of the page;
   box frame corners (small, no text, centre inside a box background;
   measured 80-90 px at scale 2, while credit logos are 110-115 px with text);
-- drawings: the clean original embedded image replaces the Docling crop when
-  same page, similar aspect and visual similarity >= 0.45 (soldier crop x
-  original = 0.64; header x one of its pieces = -0.23);
-- an image repeated ``repeat_ornament`` times or more becomes a single file;
+- drawings: the embedded image (collect_images) whose box overlaps the figure
+  replaces the Docling crop: the original as drawn, or a render of the area
+  when the image has text over it (``labels``), spreads over several pages
+  (``page``) or the figure is made of several images (``montage``; the pieces
+  are saved unlinked). No image: the crop, with the reason in the manifest;
+- a second figure over the same image of the page (Docling split one
+  illustration) is dropped;
 - page-number ornaments (small figure whose only real text is the printed
   page number, Numenera) are dropped.
 
@@ -25,7 +28,6 @@ from pathlib import Path
 from ...pdf.drawing import background_boxes, inside
 from ...step import Step, register
 from .detect_title_banners import figure_lines
-from ...vision.images import similarity, to_png
 from ...vision.reader import DRAWING, ocr_letters
 
 
@@ -66,26 +68,30 @@ class HandleFigures(Step):
     params = {
         "min_side_px": 48,
         "min_page_area": 0.003,
-        "repeat_ornament": 4,
         "frame_ornament_max_side": 100,
         "frame_ornament_max_letters": 2,
         "frame_ornament_margin": 15,
-        "embedded_aspect_tolerance": 0.12,
-        "embedded_min_similarity": 0.45,
         "page_number_max_side": 200,   # px; page-number ornaments measured 120-136 px
+        # figure x embedded image: share of the figure / of the visible image box
+        # inside the other; either above match_min_cover = candidate
+        "match_min_cover": 0.5,
+        "montage_piece_cover": 0.8,    # images (2+) mostly inside the figure = pieces ...
+        "montage_single_cover": 0.85,  # ... unless one image fills the figure alone
     }
-    after = {"read_embedded_images", "detect_title_banners"}
+    after = {"collect_images", "detect_title_banners"}
 
     def run(self, ctx, doc):
         from docling_core.types.doc import ImageRef
         st, p, reader = ctx.intermediate, self.p, ctx.image_reader
+        files = st.image_files
         stats = st.stats
         stats.update({"saved": 0, "transcribed": 0, "ornaments ignored": 0,
                       "duplicates reused": 0, "no image": 0})
         box_cache = {}
+        st.images_used = set()            # (image id, page) placed through a Docling figure
 
-        def ref(uri, size):
-            return ImageRef(mimetype="image/png", dpi=144, size={"width": size[0], "height": size[1]},
+        def ref(uri, size, mimetype="image/webp"):
+            return ImageRef(mimetype=mimetype, dpi=144, size={"width": size[0], "height": size[1]},
                             uri=Path(uri))
 
         for k, (picture, img, h) in enumerate(st.figures):
@@ -125,29 +131,37 @@ class HandleFigures(Step):
                 description = reader.read(img, stats, page, docling_description(picture))
             clear_description(picture)     # the description must not reach the output
             is_drawing = not reader.valid(description)
-            original = self.match_embedded(st.embedded, page, img)
-            if is_drawing and original is not None:
-                img = original              # original illustration, without the page crop
-                stats["swapped for the PDF original"] = stats.get("swapped for the PDF original", 0) + 1
             if is_drawing:
-                info = st.hash_info[h]
-                if info["file"] and info["n"] >= p.repeat_ornament:
-                    name = info["file"]
+                match = self.match_image(st, picture)
+                if match and match["kind"] == "duplicate":
+                    picture.image = None
+                    stats["split figures dropped"] = stats.get("split figures dropped", 0) + 1
+                    ctx.report.add(f"PDF p. {page}: figure over an image already placed "
+                                   f"({st.images.names[match['iid']]}); dropped")
+                    continue
+                before = len(files.entries)
+                file = self.save(st, picture, img, h, page, match)
+                kind = match["kind"] if match else "crop"
+                stats[f"saved: {kind}"] = stats.get(f"saved: {kind}", 0) + 1
+                if len(files.entries) == before:
                     stats["duplicates reused"] += 1
                 else:
-                    st.counter += 1
-                    name = f"figure_{st.counter:03d}.png"
-                    st.image_dir.mkdir(parents=True, exist_ok=True)
-                    to_png(img).save(st.image_dir / name, format="PNG")
-                    info["file"] = name
                     stats["saved"] += 1
-                uri = f"{st.image_dir.name}/{name}"
+                uri = files.uri(file)
                 if st.recovered_text.get(k):
                     link = urllib.parse.quote(Path(uri).as_posix())
                     st.transcriptions[key] = f"![Image]({link})\n\n{st.recovered_text[k]}"
                     uri = key
-                picture.image = ref(uri, (width, height))
+                picture.image = ref(uri, (width, height), files.mimetype(file))
             else:
+                # text read from the figure; an embedded illustration under it is
+                # kept too (above the text): nothing kept by the pre-triage is lost
+                match = self.match_image(st, picture)
+                if match and match["kind"] != "duplicate":
+                    file = self.save(st, picture, img, h, page, match)
+                    link = urllib.parse.quote(files.uri(file))
+                    description = f"![Image]({link})\n\n{description}"
+                    stats["transcribed with the image"] = stats.get("transcribed with the image", 0) + 1
                 st.transcriptions[key] = description
                 picture.image = ref(key, (width, height))
                 stats["transcribed"] += 1
@@ -190,22 +204,78 @@ class HandleFigures(Step):
         text = " ".join(l["text"] for l in lines).strip()
         return bool(page) and text == str(page - ctx.offset)
 
-    def match_embedded(self, embedded, page, crop):
-        """Unused embedded image of the same page, similar aspect AND visually
-        similar to the Docling crop (avoids replacing a header made of several
-        pieces by one of the pieces)."""
-        aspect = crop.width / crop.height
-        best, score = None, self.p.embedded_min_similarity
-        for e in embedded.get(page, []):
-            if e["used"] or abs(e["aspect"] - aspect) >= self.p.embedded_aspect_tolerance * aspect:
-                continue
+    def save(self, st, picture, img, digest, page, match) -> str:
+        """File linked for a drawing: the original, a render or the crop."""
+        files, images = st.image_files, st.images
+        if match is None:
+            box = None
             try:
-                sim = similarity(crop, e["img"])
+                bb = st.bbox_bottom_left(picture)
+                box = (bb.l, bb.b, bb.r, bb.t)
             except Exception:
+                pass
+            under = sorted({images.decision(iid)[1] for iid, use in images.uses_on(page)
+                            if box and _area(_clip(use.box, None, box)) > 0.25 * _area(box)})
+            why = (f"only discarded images under it ({', '.join(under)})" if under
+                   else "no embedded image under it (vector art or text)")
+            return files.crop(img, page, box, digest, why=why)
+        kind, iid = match["kind"], match.get("iid")
+        for piece in match["pieces"]:
+            st.images_used.add((piece, page))
+        if kind == "original":
+            return files.original(iid)
+        if kind == "montage":
+            for piece in match["pieces"]:
+                files.original(piece, linked=False)
+            return files.render("montage", page, match["box"])
+        files.original(iid, linked=False)            # labels / page: the clean original, unlinked
+        return files.render(kind, page, match["box"], iid)
+
+    def match_image(self, st, picture):
+        """Embedded image(s) under a Docling figure, by overlap of the boxes:
+        {kind: original|labels|page|montage|duplicate, iid, pieces, box} or None."""
+        images, p = st.images, self.p
+        try:
+            page = picture.prov[0].page_no
+            bb = st.bbox_bottom_left(picture)
+        except Exception:
+            return None
+        fig = (bb.l, bb.b, bb.r, bb.t)
+        size = images.inv.page_size.get(page)
+        if not size or _area(fig) <= 0:
+            return None
+        candidates = []
+        for iid, use in images.uses_on(page):
+            if not images.wanted(iid):
                 continue
-            if sim >= score:
-                best, score = e, sim
-        if best:
-            best["used"] = True
-            return best["img"]
-        return None
+            box = _clip(use.box, size)
+            inter = _area(_clip(box, None, fig))
+            if inter <= 0 or _area(box) <= 0:
+                continue
+            cover_fig, cover_img = inter / _area(fig), inter / _area(box)
+            if cover_fig >= p.match_min_cover or cover_img >= p.match_min_cover:
+                candidates.append((iid, box, cover_fig, cover_img))
+        if not candidates:
+            return None
+        fresh = [c for c in candidates if (c[0], page) not in st.images_used]
+        if not fresh:
+            return {"kind": "duplicate", "iid": candidates[0][0], "pieces": [], "box": fig}
+        best = max(fresh, key=lambda c: (min(c[2], c[3]), c[2]))
+        pieces = [c for c in fresh if c[3] >= p.montage_piece_cover]
+        if len(pieces) >= 2 and best[2] < p.montage_single_cover:
+            return {"kind": "montage", "iid": None, "pieces": [c[0] for c in pieces], "box": fig}
+        iid, box = best[0], best[1]
+        reason = images.decision(iid)[1]
+        kind = {"labels": "labels", "spread": "page"}.get(reason, "original")
+        return {"kind": kind, "iid": iid, "pieces": [iid], "box": box}
+
+
+def _area(box) -> float:
+    return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+
+
+def _clip(box, size, other=None):
+    """Box clipped to the page (``size``) or to another box."""
+    if other is not None:
+        return (max(box[0], other[0]), max(box[1], other[1]), min(box[2], other[2]), min(box[3], other[3]))
+    return (max(0.0, box[0]), max(0.0, box[1]), min(size[0], box[2]), min(size[1], box[3]))

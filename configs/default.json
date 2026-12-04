@@ -25,7 +25,7 @@
       "params": {}
     },
     {
-      "name": "read_embedded_images",
+      "name": "collect_images",
       "enabled": true,
       "params": {}
     },
