@@ -7,7 +7,7 @@ name = "pdf2md"
 version = "3.0.0.dev0"
 description = "Converts tabletop RPG books from PDF to Markdown (Obsidian)"
 requires-python = ">=3.10"
-dependencies = ["pypdf", "Pillow", "numpy"]
+dependencies = ["pypdf", "pypdfium2", "Pillow", "numpy"]
 
 [project.optional-dependencies]
 docling = ["docling"]
