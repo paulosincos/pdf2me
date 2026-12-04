@@ -21,13 +21,15 @@ BOOKS = [  # reference markdown, PDF, offset
     ("Deadlands - Hell on the High Plains.original.md", "Deadlands - Hell on the High Plains.pdf", 2),
 ]
 
-# fake Docling cases: (key, PDF, first page, last page)
+# fake Docling cases: (key, PDF, first page, last page, offset)
 FAKE_CASES = [
-    ("deadlands_core", "Deadlands - Livro de Regras (SWADE) (+).pdf", 9, 12),
-    ("savage_worlds", "Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 36, 39),
-    ("hell_on_the_high_plains", "Deadlands - Hell on the High Plains.pdf", 9, 12),
+    ("deadlands_core", "Deadlands - Livro de Regras (SWADE) (+).pdf", 9, 12, 2),
+    ("savage_worlds", "Savage Worlds - Edição Aventura (Revisada) (v3_26.06.16).pdf", 36, 39, 2),
+    ("hell_on_the_high_plains", "Deadlands - Hell on the High Plains.pdf", 9, 12, 2),
+    # images: mirrored/turned images, tilted photos, maps, page backgrounds
+    ("players_introduction", "Deadlands HHH Players Introduction.pdf", 1, 8, 0),
 ]
-if os.environ.get("PDF2MD_FAKE_CASE"):          # 0|1|2: only one case (each ~1 min)
+if os.environ.get("PDF2MD_FAKE_CASE"):          # 0|1|2|3: only one case (each ~1 min)
     FAKE_CASES = [FAKE_CASES[int(os.environ["PDF2MD_FAKE_CASE"])]]
 
 

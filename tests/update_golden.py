@@ -54,11 +54,11 @@ def update_profile():
 def update_fake(only=None):
     from tests import fake_docling
     (GOLDEN / "fake_docling").mkdir(parents=True, exist_ok=True)
-    for k, (key, name, a, b) in enumerate(FAKE_CASES):
+    for k, (key, name, a, b, offset) in enumerate(FAKE_CASES):
         if only is not None and k != only:
             continue
         with tempfile.TemporaryDirectory() as tmp:
-            md, report, images = fake_docling.run_package(PDFS / name, (a, b), tmp)
+            md, report, images = fake_docling.run_package(PDFS / name, (a, b), tmp, offset)
         (GOLDEN / "fake_docling" / f"{key}.md").write_text(md, encoding="utf-8", newline=LF)
         (GOLDEN / "fake_docling" / f"{key}.report.json").write_text(
             json.dumps(sorted(report), ensure_ascii=False, indent=0), encoding="utf-8", newline=LF)
