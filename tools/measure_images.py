@@ -156,6 +156,29 @@ def measure(books, params, show_losses) -> dict:
     return total
 
 
+def dump_features(books, target: Path) -> None:
+    """CSV with the features and the label of every labelled image."""
+    from pdf2md.images.triage import pretriage
+    from pdf2md.pdf.images import Inventory
+    labels = load_labels()
+    rows = []
+    for book in books:
+        inv = Inventory(PDFS / BOOKS[book])
+        decisions = pretriage(inv)
+        for k, iid in join(labels[book], inv).items():
+            r = labels[book][k]
+            rows.append({"book": book, "name": Path(r["file"]).stem, "kept": r["kept"],
+                         **{key: (round(v, 3) if isinstance(v, float) else v)
+                            for key, v in decisions[iid].features.items()}})
+        inv.close()
+    keys = sorted({k for r in rows for k in r}, key=lambda k: (k not in ("book", "name", "kept"), k))
+    with open(target, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=keys, delimiter=";")
+        w.writeheader()
+        w.writerows(rows)
+    print(f"{len(rows)} rows -> {target}")
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -167,7 +190,13 @@ def main(argv=None) -> int:
     m.add_argument("--books", default="CP,AN,IPA,DL,SW,HHH")
     m.add_argument("--losses", action="store_true")
     m.add_argument("--set", action="append", default=[], metavar="PARAM=VALUE")
+    fe = sub.add_parser("features")
+    fe.add_argument("output", type=Path)
+    fe.add_argument("--books", default="CP,AN,IPA,DL,SW,HHH")
     args = ap.parse_args(argv)
+    if args.command == "features":
+        dump_features(args.books.split(","), args.output)
+        return 0
     if args.command == "import-labels":
         import_labels(args.csv)
         return 0

@@ -44,8 +44,11 @@ def orientation(m, tolerance: float = 0.01):
     the image is turned by an angle that is not a multiple of 90 degrees."""
     a, b, c, d = m[:4]
     if abs(b) > abs(a) and abs(c) > abs(d):          # image x runs along page y
+        # page x = c*v (v = 1 - row/height), page y = b*u (u = column/width);
+        # after the transposition, columns follow the rows: reversed when c > 0,
+        # rows follow the columns: reversed when b > 0
         exact = abs(a) <= tolerance * abs(b) and abs(d) <= tolerance * abs(c)
-        return True, c < 0, b < 0, exact
+        return True, c > 0, b > 0, exact
     exact = abs(b) <= tolerance * max(abs(a), 1e-9) and abs(c) <= tolerance * max(abs(d), 1e-9)
     return False, a < 0, d < 0, exact
 
@@ -222,14 +225,19 @@ class Inventory:
         obj = ref.get_object()
         w, h = int(obj["/Width"]), int(obj["/Height"])
         bits = int(obj.get("/BitsPerComponent", 8))
-        data = obj.get_data()
-        if bits == 8 and len(data) >= w * h:
+        data = obj.get_data()                      # DCT/JPX masks stay encoded (a JPEG file)
+        filters = obj.get("/Filter")
+        filters = [str(f) for f in filters] if isinstance(filters, list) else [str(filters)]
+        if any(f in ("/DCTDecode", "/JPXDecode") for f in filters):
+            mask = Image.open(io.BytesIO(data)).convert("L")
+        elif bits == 8 and len(data) >= w * h:
             mask = Image.frombytes("L", (w, h), data[: w * h])
         elif bits == 1:
             mask = Image.frombytes("1", (w, h), data).convert("L")
+        elif bits == 16 and len(data) >= 2 * w * h:
+            mask = Image.frombytes("L", (w, h), bytes(data[0: 2 * w * h: 2]))
         else:
-            from pypdf.filters import _xobj_to_image
-            mask = _xobj_to_image(obj)[2].convert("L")
+            raise ValueError(f"soft mask not supported: {filters}, {bits} bits")
         if obj.get("/Decode") and list(obj["/Decode"])[:2] == [1, 0]:
             from PIL import ImageOps
             mask = ImageOps.invert(mask)
