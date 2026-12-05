@@ -203,7 +203,8 @@ configs/translate.json             translation steps (markdown engine)
 tools/                             pdfgrep.py (search the PDF text), run_books.sh (converts the
                                    reference books one at a time), evaluate_translation.py (translation
                                    vs. the official edition)
-prompts/markdown/                  prompts for manual review of a converted Markdown (not used by the package)
+prompts/review-conversion/         prompts for manual review of a converted Markdown (not used by the package)
+prompts/review-translation/        prompt for manual review of a translation (not used by the package)
 tests/                             unit and regression tests
 ```
 

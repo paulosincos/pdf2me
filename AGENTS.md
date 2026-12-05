@@ -25,7 +25,8 @@ Markdowns são usados está fora do escopo.
 | `sample_pdfs/` | PDFs de teste (fora do git: direitos autorais); tabela no `README.md`, "Test books" |
 | `pdf2md.bat` | `venv\Scripts\python.exe -m pdf2md` de qualquer pasta |
 | `tools/` | `pdfgrep.py` (busca no texto do PDF), `run_books.sh [pasta]` (converte os livros de referência, um de cada vez), `evaluate_translation.py` (tradução × edição oficial), `measure_images.py` (pré-triagem de imagens × triagem manual) |
-| `prompts/markdown/` | Prompts do usuário para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
+| `prompts/review-conversion/` | Prompts do usuário (em inglês) para revisão **manual/assistida** de um Markdown já convertido; não são usados pelo pacote |
+| `prompts/review-translation/` | Prompt do usuário (em inglês) para revisão **manual/assistida** de uma tradução contra o original e o glossário; não é usado pelo pacote |
 | `book_outputs/` | Conversões completas e traduções, fora do git |
 
 Cuidados com o que está fora do git:
